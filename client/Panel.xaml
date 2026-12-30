@@ -1,0 +1,194 @@
+<Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      Background="#F8F6EE" TextElement.Foreground="#243A31"
+      TextElement.FontFamily="Nunito, Microsoft YaHei UI, Segoe UI" UseLayoutRounding="True">
+  <Grid.Resources>
+    <Style TargetType="Button" x:Key="Pill">
+      <Setter Property="Height" Value="39"/>
+      <Setter Property="Padding" Value="13,0"/>
+      <Setter Property="Background" Value="#F0F2E9"/>
+      <Setter Property="BorderBrush" Value="#DEE4D8"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Foreground" Value="#30493B"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" Padding="{TemplateBinding Padding}" CornerRadius="10">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Shell" Property="Opacity" Value=".80"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Shell" Property="Opacity" Value=".63"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Shell" Property="BorderBrush" Value="#659575"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Shell" Property="Opacity" Value=".44"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource Pill}">
+      <Setter Property="Background" Value="#2E5744"/>
+      <Setter Property="Foreground" Value="#FFFFFF"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style x:Key="Subtle" TargetType="Button" BasedOn="{StaticResource Pill}">
+      <Setter Property="Height" Value="29"/>
+      <Setter Property="Padding" Value="9,0"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Foreground" Value="#597061"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+    <Style TargetType="TextBox">
+      <Setter Property="Height" Value="39"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="Foreground" Value="#243A31"/>
+      <Setter Property="BorderBrush" Value="#DDE1D5"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Background" Value="#FFFFFF"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="TextBox">
+            <Border x:Name="Shell" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                    Padding="{TemplateBinding Padding}" CornerRadius="9">
+              <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Shell" Property="BorderBrush" Value="#659575"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Grid.Resources>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+    <StackPanel Margin="23,17,23,14">
+      <Grid Margin="0,0,0,15">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="42"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <Border Background="#E7EDD9" Width="38" Height="38" CornerRadius="12" HorizontalAlignment="Left">
+          <Image x:Name="BrandCat" Width="39" Height="39"/>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
+          <TextBlock Text="爪爪同桌" FontSize="19" FontWeight="Bold"/>
+          <TextBlock Text="PAWROOM" FontSize="9" FontWeight="Bold" Foreground="#677B69" Margin="1,0,0,0"/>
+        </StackPanel>
+        <Button x:Name="HidePanel" Grid.Column="2" Content="收起面板" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>
+      </Grid>
+
+      <Border Background="#DCE9D1" CornerRadius="17" Height="163" ClipToBounds="True">
+        <Grid>
+          <Ellipse Width="214" Height="214" Fill="#E7EFD9" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-18,-21,0"/>
+          <Ellipse Width="154" Height="81" Fill="#D1E0C5" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-7,-35"/>
+          <TextBlock Text="✦" FontSize="16" Foreground="#668C6B" HorizontalAlignment="Right" Margin="0,17,135,0"/>
+          <TextBlock Text="✧" FontSize="20" Foreground="#567F61" HorizontalAlignment="Right" Margin="0,26,21,0"/>
+          <TextBlock Text="·" FontSize="29" Foreground="#7A9A70" HorizontalAlignment="Right" Margin="0,83,148,0"/>
+          <Image x:Name="PreviewFriend" Width="87" Height="87" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,1,23" Opacity=".68"/>
+          <Image x:Name="PreviewSelf" Width="112" Height="112" VerticalAlignment="Bottom" HorizontalAlignment="Right" Margin="0,0,55,13"/>
+          <StackPanel Margin="17,0,0,0" VerticalAlignment="Center" HorizontalAlignment="Left">
+            <Border Background="#F0F5E6" CornerRadius="8" Padding="8,4" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal">
+                <Ellipse x:Name="StatusDot" Fill="#658B62" Width="7" Height="7" Margin="0,0,5,0" VerticalAlignment="Center"/>
+                <TextBlock x:Name="PresenceText" Text="单人陪伴" FontSize="11" Foreground="#42634E"/>
+              </StackPanel>
+            </Border>
+            <TextBlock Text="今天也有同桌" FontSize="22" FontWeight="Bold" Foreground="#254336" Margin="0,9,0,5"/>
+            <TextBlock x:Name="HeroText" Text="拖到桌角，给自己留个小伙伴。" FontSize="11" Foreground="#496957"/>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <Border Margin="0,13,0,0" Padding="14,12" Background="#FFFEFA" BorderThickness="1" BorderBrush="#E8E8DB" CornerRadius="14">
+        <StackPanel>
+          <Grid>
+            <TextBlock Text="邀请同桌" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Button x:Name="Leave" Content="离开房间" Style="{StaticResource Subtle}" HorizontalAlignment="Right" Visibility="Collapsed"/>
+          </Grid>
+          <StackPanel x:Name="Lobby" Margin="0,8,0,0">
+            <TextBlock Text="创建房间，或粘贴朋友发来的邀请。" FontSize="12" Foreground="#64746A" Margin="0,0,0,10"/>
+            <Button x:Name="CreateRoom" Content="＋  创建双人房" Style="{StaticResource Primary}"/>
+            <Grid Margin="0,8,0,0">
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBox x:Name="InviteInput" MaxLength="512" FontFamily="Segoe UI"
+                       AutomationProperties.Name="房间邀请或六位邀请码"/>
+              <TextBlock x:Name="InviteHint" Text="粘贴邀请或输入 6 位邀请码" Foreground="#6D7D72" FontSize="12"
+                         VerticalAlignment="Center" Margin="11,0,0,0" IsHitTestVisible="False"/>
+              <Button x:Name="JoinRoom" Grid.Column="1" Content="加入" MinWidth="60" Margin="7,0,0,0" Style="{StaticResource Pill}"/>
+            </Grid>
+          </StackPanel>
+          <StackPanel x:Name="Room" Margin="0,5,0,0" Visibility="Collapsed">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <TextBlock x:Name="RoomCode" FontFamily="Consolas" FontSize="29" FontWeight="Bold" Foreground="#2C5845"
+                         VerticalAlignment="Center" AutomationProperties.Name="房间邀请码"/>
+              <Button x:Name="CopyCode" Grid.Column="1" Content="复制邀请" Style="{StaticResource Pill}"/>
+            </Grid>
+            <TextBlock x:Name="RoomNote" FontSize="12" Foreground="#64746A" Margin="0,7,0,0" TextWrapping="Wrap"/>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <Grid Margin="1,14,1,6">
+        <TextBlock Text="打个招呼" FontSize="15" FontWeight="Bold"/>
+        <TextBlock x:Name="TargetText" Text="对自己的桌宠" HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="11" Foreground="#607567"/>
+      </Grid>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <Button x:Name="Wave" Content="挥手" Style="{StaticResource Pill}" Margin="0,0,4,0"/>
+        <Button x:Name="Pet" Grid.Column="1" Content="摸头" Style="{StaticResource Pill}" Margin="4,0"/>
+        <Button x:Name="Feed" Grid.Column="2" Content="投喂" Style="{StaticResource Pill}" Margin="4,0,0,0"/>
+      </Grid>
+      <TextBlock x:Name="Feedback" Text="在桌面上点一下桌宠，也可以摸头。" FontSize="11" Foreground="#5C7062"
+                 Margin="1,8,1,0" MinHeight="18" TextWrapping="Wrap"/>
+
+      <Button x:Name="ChatButton" Content="聊天记录" Style="{StaticResource Pill}" Margin="0,8,0,0"/>
+
+      <Border BorderThickness="0,1,0,0" BorderBrush="#E2E5D9" Margin="0,8,0,0" Padding="0,5,0,0">
+        <Grid>
+          <Button x:Name="SettingsButton" Content="设置" Style="{StaticResource Subtle}" HorizontalAlignment="Left"/>
+          <Button x:Name="ResetButton" Content="回到桌角" Style="{StaticResource Subtle}" HorizontalAlignment="Center"/>
+          <Button x:Name="PetsButton" Content="隐藏桌宠" Style="{StaticResource Subtle}" HorizontalAlignment="Right"/>
+        </Grid>
+      </Border>
+      <Border x:Name="Settings" Margin="0,6,0,0" Padding="12,10" Background="#FFFEFA" BorderThickness="1" BorderBrush="#E8E8DB"
+              CornerRadius="13" Visibility="Collapsed">
+        <StackPanel>
+          <TextBlock Text="我的昵称" FontSize="13" FontWeight="Bold"/>
+          <Grid Margin="0,6,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox x:Name="NicknameInput" MaxLength="20" AutomationProperties.Name="我的昵称"/>
+            <Button x:Name="SaveNickname" Grid.Column="1" Content="保存昵称" Style="{StaticResource Pill}" Margin="7,0,0,0"/>
+          </Grid>
+          <TextBlock x:Name="NicknameStatus" Text="昵称会显示在房间和聊天中。" FontSize="11" Foreground="#64746A"
+                     TextWrapping="Wrap" Margin="0,6,0,0"/>
+          <TextBlock Text="联机服务地址" FontSize="13" FontWeight="Bold" Margin="0,10,0,0"/>
+          <TextBox x:Name="ServerAddress" Margin="0,6,0,0" MaxLength="240" AutomationProperties.Name="联机服务地址"/>
+          <TextBlock Text="和朋友填写同一个地址后，再创建或加入房间。" FontSize="11" Foreground="#64746A" TextWrapping="Wrap" Margin="0,6,0,0"/>
+          <Grid Margin="0,9,0,0">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBlock Text="桌宠形象" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Button x:Name="Klee" Grid.Column="1" Content="可莉" Style="{StaticResource Pill}" Height="31" Margin="0,0,6,0"/>
+            <Button x:Name="Melody" Grid.Column="2" Content="美乐蒂" Style="{StaticResource Pill}" Height="31"/>
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</Grid>

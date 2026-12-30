@@ -1,0 +1,6 @@
+/dist/
+/.pawroom-tools/
+/cloudflared*.exe
+/.idea/
+/.vs/
+__pycache__/

@@ -1,0 +1,226 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Drawing = System.Drawing;
+using Forms = System.Windows.Forms;
+
+namespace Pawroom
+{
+    internal static class Art
+    {
+        private static readonly Dictionary<string, BitmapImage> Images = new Dictionary<string, BitmapImage>();
+
+        public static BitmapImage Sprite(string color, string action = "idle")
+        {
+            var key = color + "-" + action;
+            BitmapImage image;
+            if (Images.TryGetValue(key, out image)) return image;
+            using (var stream = typeof(Art).Assembly.GetManifestResourceStream(key + ".png"))
+            {
+                image = new BitmapImage();
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+                image.Freeze();
+            }
+            Images.Add(key, image);
+            return image;
+        }
+    }
+
+    internal sealed class PetWindow : Window
+    {
+        private readonly Image sprite;
+        private readonly Border bubble;
+        private readonly TextBlock bubbleText;
+        private readonly TranslateTransform bounce = new TranslateTransform();
+        private readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1850) };
+        private readonly DispatcherTimer idle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(115) };
+        private int idleFrame;
+        private string color;
+        private Drawing.Point pressedAt;
+        private Drawing.Point windowAt;
+        private bool dragging;
+        private IntPtr handle;
+
+        public PetWindow(string color, string title, Action pet, Action openPanel, Action hidePets)
+        {
+            this.color = color;
+            Title = title;
+            Width = Height = 136;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            ShowInTaskbar = false;
+            ShowActivated = false;
+            Topmost = true;
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            Cursor = Cursors.Hand;
+
+            var layout = new Grid();
+            sprite = new Image { Source = Art.Sprite(color), RenderTransform = bounce };
+            layout.Children.Add(sprite);
+            bubbleText = new TextBlock
+            {
+                FontFamily = new FontFamily("Microsoft YaHei UI, Segoe UI"), FontSize = 11,
+                Foreground = new SolidColorBrush(Color.FromRgb(47, 77, 58)), FontWeight = FontWeights.SemiBold
+            };
+            bubble = new Border
+            {
+                Child = bubbleText, Background = new SolidColorBrush(Color.FromRgb(245, 249, 232)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(164, 184, 151)), BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8), Padding = new Thickness(7, 3, 7, 3),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+                Visibility = Visibility.Collapsed, IsHitTestVisible = false
+            };
+            layout.Children.Add(bubble);
+            Content = layout;
+
+            SourceInitialized += delegate
+            {
+                handle = new WindowInteropHelper(this).Handle;
+                const int extendedStyle = -20;
+                const int noActivate = 0x08000000;
+                SetWindowLong(handle, extendedStyle, GetWindowLong(handle, extendedStyle) | noActivate);
+            };
+            PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            {
+                RectNative rect;
+                if (!GetCursorPos(out pressedAt) || !GetWindowRect(handle, out rect)) return;
+                windowAt = new Drawing.Point(rect.Left, rect.Top);
+                dragging = false;
+                CaptureMouse();
+                e.Handled = true;
+            };
+            PreviewMouseMove += delegate
+            {
+                Drawing.Point position;
+                if (!IsMouseCaptured || !GetCursorPos(out position)) return;
+                int x = position.X - pressedAt.X;
+                int y = position.Y - pressedAt.Y;
+                if (Math.Abs(x) > 4 || Math.Abs(y) > 4) dragging = true;
+                if (dragging) Move(windowAt.X + x, windowAt.Y + y);
+            };
+            PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
+            {
+                if (!IsMouseCaptured) return;
+                ReleaseMouseCapture();
+                if (dragging) SnapToEdge();
+                else pet();
+                e.Handled = true;
+            };
+            settle.Tick += delegate
+            {
+                settle.Stop();
+                bubble.Visibility = Visibility.Collapsed;
+                sprite.Source = Art.Sprite(this.color);
+                if (IsVisible) idle.Start();
+            };
+            idle.Tick += delegate
+            {
+                idleFrame = (idleFrame + 1) % 32;
+                sprite.Source = Art.Sprite(this.color, idleFrame == 26 ? "blink" : "idle");
+                bounce.Y = -1.8 * (1 - Math.Cos(idleFrame * Math.PI / 16));
+            };
+            IsVisibleChanged += delegate
+            {
+                if (IsVisible && !settle.IsEnabled) idle.Start();
+                else idle.Stop();
+            };
+            Closed += delegate { settle.Stop(); idle.Stop(); };
+            layout.ContextMenu = new ContextMenu();
+            AddMenuItem(layout.ContextMenu, "打开爪爪同桌", openPanel);
+            AddMenuItem(layout.ContextMenu, "隐藏桌宠", hidePets);
+        }
+
+        private static void AddMenuItem(ContextMenu menu, string title, Action action)
+        {
+            var item = new MenuItem { Header = title };
+            item.Click += delegate { action(); };
+            menu.Items.Add(item);
+        }
+
+        public void SetColor(string value)
+        {
+            if (color == value) return;
+            color = value;
+            sprite.Source = Art.Sprite(color);
+        }
+
+        public void Play(string kind)
+        {
+            switch (kind)
+            {
+                case "wave": bubbleText.Text = "你好呀！"; break;
+                case "pet": bubbleText.Text = "好开心 ♥"; break;
+                case "feed": bubbleText.Text = "啊呜！"; break;
+                default: return;
+            }
+            idle.Stop();
+            bounce.Y = 0;
+            sprite.Source = Art.Sprite(color, kind);
+            bubble.Visibility = Visibility.Visible;
+            var hop = new DoubleAnimationUsingKeyFrames();
+            hop.FillBehavior = FillBehavior.Stop;
+            hop.KeyFrames.Add(new EasingDoubleKeyFrame(0, KeyTime.FromTimeSpan(TimeSpan.Zero)));
+            hop.KeyFrames.Add(new EasingDoubleKeyFrame(kind == "wave" ? -8 : -4,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(160)), new QuadraticEase { EasingMode = EasingMode.EaseOut }));
+            hop.KeyFrames.Add(new EasingDoubleKeyFrame(0,
+                KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(350)), new QuadraticEase { EasingMode = EasingMode.EaseIn }));
+            bounce.BeginAnimation(TranslateTransform.YProperty, hop);
+            settle.Stop();
+            settle.Start();
+        }
+
+        public void PlaceAtCorner(Drawing.Rectangle work, int slot)
+        {
+            RectNative rect;
+            if (!GetWindowRect(handle, out rect)) return;
+            int width = rect.Right - rect.Left;
+            int height = rect.Bottom - rect.Top;
+            Move(Math.Max(work.Left, work.Right - width - 10 - width * slot), Math.Max(work.Top, work.Bottom - height - 4));
+        }
+
+        private void SnapToEdge()
+        {
+            RectNative rect;
+            if (!GetWindowRect(handle, out rect)) return;
+            var work = Forms.Screen.FromRectangle(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom)).WorkingArea;
+            int right = Math.Max(work.Left, work.Right - (rect.Right - rect.Left));
+            int bottom = Math.Max(work.Top, work.Bottom - (rect.Bottom - rect.Top));
+            Move(Snap(rect.Left, work.Left, right), Snap(rect.Top, work.Top, bottom));
+        }
+
+        private static int Snap(int value, int min, int max)
+        {
+            int threshold = 25;
+            if (value < min + threshold) return min;
+            if (value > max - threshold) return max;
+            return value;
+        }
+
+        private void Move(int x, int y)
+        {
+            SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RectNative { public int Left, Top, Right, Bottom; }
+
+        [DllImport("user32.dll")] private static extern bool GetCursorPos(out Drawing.Point point);
+        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr window, out RectNative rect);
+        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+        [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern int GetWindowLong(IntPtr window, int index);
+        [DllImport("user32.dll", CharSet = CharSet.Auto)] private static extern int SetWindowLong(IntPtr window, int index, int value);
+    }
+}
