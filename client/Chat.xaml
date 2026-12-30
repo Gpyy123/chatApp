@@ -12,7 +12,7 @@
         <Image x:Name="CatIcon" Width="39" Height="39"/>
       </Border>
       <StackPanel Grid.Column="1" Margin="6,0,0,0" VerticalAlignment="Center">
-        <TextBlock Text="同桌聊天" FontSize="20" FontWeight="Bold"/>
+        <TextBlock Text="好友聊天" FontSize="20" FontWeight="Bold"/>
         <TextBlock x:Name="Status" Foreground="#5B7263" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"/>
       </StackPanel>
     </Grid>

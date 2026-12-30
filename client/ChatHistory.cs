@@ -37,7 +37,7 @@ namespace Pawroom
         [ScriptIgnore]
         public string Caption
         {
-            get { return (String.IsNullOrWhiteSpace(Message.nickname) ? (Mine ? "我" : "同桌") : Message.nickname) +
+            get { return (String.IsNullOrWhiteSpace(Message.nickname) ? (Mine ? "我" : "好友") : Message.nickname) +
                 "  " + LocalTime.ToString("HH:mm"); }
         }
 

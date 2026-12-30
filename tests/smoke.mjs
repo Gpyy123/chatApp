@@ -59,6 +59,8 @@ try {
     resolve('dist/Pawroom-chat-preview.png'),
   ]);
   await runClient(['--history', ...historyPaths]);
+  await runClient(['--friends', `http://${host}:${relay.address().port}`,
+    `http://${host}:${proxy.address().port}`, ...historyPaths, resolve('dist/Pawroom-knock-preview.png')]);
 } finally {
   relay.closeAllConnections();
   proxy.closeAllConnections();

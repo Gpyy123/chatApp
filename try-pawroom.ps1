@@ -1,4 +1,4 @@
-param([switch] $TwoClients, [switch] $PassThru)
+param([switch] $TwoClients, [switch] $PassThru, [switch] $Friends)
 
 $ErrorActionPreference = 'Stop'
 $client = Join-Path $PSScriptRoot 'dist\Pawroom.exe'
@@ -16,6 +16,9 @@ function Test-Relay {
     if ($health.profiles -ne $true) {
         throw 'An older Pawroom relay is running on port 8765. Close it, then run Try-Pawroom again.'
     }
+    if ($Friends -and $health.friends -ne $true) {
+        throw 'This Pawroom relay does not support friends. Close it, then run Try-Pawroom again.'
+    }
     return $true
 }
 
@@ -29,6 +32,7 @@ if (!(Test-Relay)) {
     }
     $env:PAWROOM_HOST = '127.0.0.1'
     $env:PORT = "$testPort"
+    $env:PAWROOM_SOCIAL_FILE = ':memory:'
     $serverSource = Join-Path $PSScriptRoot 'relay\server.mjs'
     $relayProcess = Start-Process -FilePath $nodeExe -ArgumentList ('"{0}"' -f $serverSource) -WindowStyle Hidden -PassThru
     $deadline = [DateTime]::UtcNow.AddSeconds(6)
@@ -41,5 +45,6 @@ if (!(Test-Relay)) {
     if ($PassThru) { $relayProcess }
 }
 
-Start-Process -FilePath $client -ArgumentList @('--server', $serverUrl) -PassThru:$PassThru
-if ($TwoClients) { Start-Process -FilePath $client -ArgumentList @('--server', $serverUrl) -PassThru:$PassThru }
+$mode = if ($Friends) { '--friend-test' } else { '--server' }
+Start-Process -FilePath $client -ArgumentList @($mode, $serverUrl) -PassThru:$PassThru
+if ($TwoClients -or $Friends) { Start-Process -FilePath $client -ArgumentList @($mode, $serverUrl) -PassThru:$PassThru }

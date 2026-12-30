@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Http;
@@ -40,6 +41,7 @@ namespace Pawroom
         public string code { get; set; }
         public string token { get; set; }
         public string self { get; set; }
+        public bool privateRoom { get; set; }
     }
 
     internal sealed class RelayError : Exception
@@ -89,6 +91,13 @@ namespace Pawroom
                     new { nickname = nickname }, timeout.Token).ConfigureAwait(false);
         }
 
+        public async Task ChangeAppearance(Entry entry, string color)
+        {
+            using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
+                await Request<object>(HttpMethod.Post, RoomPath(entry, "appearance"), entry.token,
+                    new { color }, timeout.Token).ConfigureAwait(false);
+        }
+
         public Task<Snapshot> Sync(Entry entry, int revision, CancellationToken token)
         {
             return Request<Snapshot>(HttpMethod.Get, RoomPath(entry, "sync?since=" + revision), entry.token, null, token);
@@ -117,7 +126,7 @@ namespace Pawroom
             return "rooms/" + entry.code + "/" + operation;
         }
 
-        private async Task<T> Request<T>(HttpMethod method, string path, string session, object body, CancellationToken token)
+        internal async Task<T> Request<T>(HttpMethod method, string path, string session, object body, CancellationToken token)
         {
             var serializer = new JavaScriptSerializer { MaxJsonLength = 4 * 1024 * 1024 };
             using (var request = new HttpRequestMessage(method, new Uri(address, path)))
@@ -161,6 +170,8 @@ namespace Pawroom
         public string Address { get; set; }
         public string Color { get; set; }
         public string Nickname { get; set; }
+        public string FriendAddress { get; set; }
+        public Dictionary<string, string> FriendKeys { get; set; }
         [ScriptIgnore]
         public bool SaveToDisk { get; set; }
         [ScriptIgnore]
@@ -180,6 +191,7 @@ namespace Pawroom
             Address = "http://127.0.0.1:8765";
             Color = "klee";
             Nickname = "玩家";
+            FriendKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             SaveToDisk = true;
         }
 
@@ -196,6 +208,7 @@ namespace Pawroom
                         if (preferences.Color == "peach") preferences.Color = "melody";
                         else if (preferences.Color != "melody") preferences.Color = "klee";
                         if (!ValidNickname(preferences.Nickname)) preferences.Nickname = "玩家";
+                        if (preferences.FriendKeys == null) preferences.FriendKeys = new Dictionary<string, string>();
                         return preferences;
                     }
                 }
@@ -221,7 +234,7 @@ namespace Pawroom
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 string address = UseTemporaryAddress ? Load().Address : Address;
-                var profile = new { Address = address, Color, Nickname };
+                var profile = new { Address = address, Color, Nickname, FriendAddress, FriendKeys };
                 File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(profile));
             }
             catch (IOException) { }

@@ -86,12 +86,17 @@
         <Border Background="#E7EDD9" Width="38" Height="38" CornerRadius="12" HorizontalAlignment="Left">
           <Image x:Name="BrandCat" Width="39" Height="39"/>
         </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-          <TextBlock Text="爪爪同桌" FontSize="19" FontWeight="Bold"/>
-          <TextBlock Text="PAWROOM" FontSize="9" FontWeight="Bold" Foreground="#677B69" Margin="1,0,0,0"/>
-        </StackPanel>
+        <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0"
+                   Text="陪陪" FontSize="22" FontWeight="Bold"/>
         <Button x:Name="HidePanel" Grid.Column="2" Content="收起面板" Style="{StaticResource Subtle}" VerticalAlignment="Center"/>
       </Grid>
+
+      <Border x:Name="UpdateNotice" Visibility="Collapsed" Background="#E9F0DB" CornerRadius="10" Padding="8" Margin="0,0,0,9">
+        <DockPanel LastChildFill="True">
+          <Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="更新" Style="{StaticResource Pill}" Margin="8,0,0,0"/>
+          <TextBlock x:Name="UpdateMessage" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="12"/>
+        </DockPanel>
+      </Border>
 
       <Border Background="#DCE9D1" CornerRadius="17" Height="163" ClipToBounds="True">
         <Grid>
@@ -109,7 +114,7 @@
                 <TextBlock x:Name="PresenceText" Text="单人陪伴" FontSize="11" Foreground="#42634E"/>
               </StackPanel>
             </Border>
-            <TextBlock Text="今天也有同桌" FontSize="22" FontWeight="Bold" Foreground="#254336" Margin="0,9,0,5"/>
+            <TextBlock Text="今天也有陪伴" FontSize="22" FontWeight="Bold" Foreground="#254336" Margin="0,9,0,5"/>
             <TextBlock x:Name="HeroText" Text="拖到桌角，给自己留个小伙伴。" FontSize="11" Foreground="#496957"/>
           </StackPanel>
         </Grid>
@@ -118,9 +123,11 @@
       <Border Margin="0,13,0,0" Padding="14,12" Background="#FFFEFA" BorderThickness="1" BorderBrush="#E8E8DB" CornerRadius="14">
         <StackPanel>
           <Grid>
-            <TextBlock Text="邀请同桌" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
+            <TextBlock Text="邀请好友" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
             <Button x:Name="Leave" Content="离开房间" Style="{StaticResource Subtle}" HorizontalAlignment="Right" Visibility="Collapsed"/>
           </Grid>
+          <TextBlock x:Name="FriendsHint" Visibility="Collapsed" Text="从「好友」发起敲门，等对方同意后自动进入房间。"
+                     TextWrapping="Wrap" FontSize="12" Foreground="#64746A" Margin="0,8,0,0"/>
           <StackPanel x:Name="Lobby" Margin="0,8,0,0">
             <TextBlock Text="创建房间，或粘贴朋友发来的邀请。" FontSize="12" Foreground="#64746A" Margin="0,0,0,10"/>
             <Button x:Name="CreateRoom" Content="＋  创建双人房" Style="{StaticResource Primary}"/>
@@ -158,7 +165,11 @@
       <TextBlock x:Name="Feedback" Text="在桌面上点一下桌宠，也可以摸头。" FontSize="11" Foreground="#5C7062"
                  Margin="1,8,1,0" MinHeight="18" TextWrapping="Wrap"/>
 
-      <Button x:Name="ChatButton" Content="聊天记录" Style="{StaticResource Pill}" Margin="0,8,0,0"/>
+      <Grid Margin="0,8,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <Button x:Name="ChatButton" Content="聊天记录" Style="{StaticResource Pill}"/>
+        <Button x:Name="FriendsButton" Grid.Column="1" Content="好友" MinWidth="70" Margin="7,0,0,0" Style="{StaticResource Pill}"/>
+      </Grid>
 
       <Border BorderThickness="0,1,0,0" BorderBrush="#E2E5D9" Margin="0,8,0,0" Padding="0,5,0,0">
         <Grid>

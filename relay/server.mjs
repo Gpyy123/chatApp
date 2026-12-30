@@ -1,6 +1,8 @@
 import { createServer } from 'node:http';
 import { randomBytes, randomInt } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { makeSocial, SocialError } from './social.mjs';
+import { serveUpdate } from './updates.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const actions = new Set(['wave', 'pet', 'feed']);
@@ -45,10 +47,24 @@ async function readBody(request) {
   }
 }
 
-export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
+export function makeRelay({ pollDuration = 18_000, now = Date.now, socialStore, updateDirectory } = {}) {
   const rooms = new Map();
   const entryLimits = new Map();
   const instance = randomBytes(12).toString('hex');
+  const social = makeSocial({
+    store: socialStore, now, limitRegistration: limitEntries,
+    readProfile(body) {
+      if (!avatars.has(body?.color)) throw new RequestError(400, 'invalid_color');
+      return { nickname: readNickname(body.nickname), color: body.color, chat: true };
+    },
+    createRoom(first, second) {
+      sweep();
+      const room = newRoom(true);
+      return [addMember(room, first), addMember(room, second)].map(entry =>
+        ({ ...entry, ...snapshot(room, room.members.get(entry.token), room.revision) }));
+    },
+    hasSeat: entry => rooms.get(entry.code)?.members.has(entry.token) ?? false,
+  });
 
   function snapshot(room, member, since) {
     return {
@@ -130,7 +146,18 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
     };
     room.members.set(token, member);
     publish(room);
-    return { code: room.code, token, self: member.id, ...snapshot(room, member, room.revision) };
+    return { code: room.code, token, self: member.id, privateRoom: room.privateRoom, ...snapshot(room, member, room.revision) };
+  }
+
+  function newRoom(privateRoom = false) {
+    if (rooms.size >= maxRooms) throw new RequestError(503, 'at_capacity');
+    let code;
+    do {
+      code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
+    } while (rooms.has(code));
+    const room = { code, privateRoom, revision: 0, members: new Map(), events: [], messages: [], listeners: new Set() };
+    rooms.set(code, room);
+    return room;
   }
 
   function keepAlive(room, member) {
@@ -193,10 +220,18 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
     try {
       const url = new URL(request.url, 'http://localhost');
       if (request.method === 'GET' && url.pathname === '/health') {
-        return send(response, 200, { app: 'pawroom', ok: true, chat: true, profiles: true, instance });
+        return send(response, 200, { app: 'pawroom', ok: true, chat: true, profiles: true, friends: true, instance });
+      }
+      if (request.method === 'GET' && url.pathname.startsWith('/updates/') &&
+          await serveUpdate(updateDirectory, url.pathname, response)) return;
+      const socialRoute = /^\/social\/(state|add|friend-answer|knock|knock-answer)$/.exec(url.pathname);
+      if (socialRoute && request.method === 'POST') {
+        const body = await readBody(request);
+        const state = social(socialRoute[1], request.headers.authorization, request.socket.remoteAddress, body);
+        return send(response, 200, state);
       }
       const isEntry = url.pathname === '/rooms' && request.method === 'POST';
-      const route = /^\/rooms\/([A-Z2-9]{6})\/(join|sync|action|leave|message|profile)$/.exec(url.pathname);
+      const route = /^\/rooms\/([A-Z2-9]{6})\/(join|sync|action|leave|message|profile|appearance)$/.exec(url.pathname);
       if (!isEntry && !route) throw new RequestError(404, 'unknown_route');
       if (isEntry || (route[2] === 'join' && request.method === 'POST')) {
         limitEntries(request.socket.remoteAddress);
@@ -204,23 +239,14 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
         if (!body || !avatars.has(body.color)) throw new RequestError(400, 'invalid_color');
         body.nickname = readNickname(body.nickname);
         sweep();
-        if (isEntry) {
-          if (rooms.size >= maxRooms) throw new RequestError(503, 'at_capacity');
-          let code;
-          do {
-            code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
-          } while (rooms.has(code));
-          const room = { code, revision: 0, members: new Map(), events: [], messages: [], listeners: new Set() };
-          rooms.set(code, room);
-          return send(response, 201, addMember(room, body));
-        }
+        if (isEntry) return send(response, 201, addMember(newRoom(), body));
         const room = rooms.get(route[1]);
-        if (!room) throw new RequestError(404, 'room_missing');
+        if (!room || room.privateRoom) throw new RequestError(404, 'room_missing');
         if (room.members.size >= 2) throw new RequestError(409, 'room_full');
         return send(response, 200, addMember(room, body));
       }
       const [, code, operation] = route;
-      const body = ['action', 'message', 'profile'].includes(operation) && request.method === 'POST'
+      const body = ['action', 'message', 'profile', 'appearance'].includes(operation) && request.method === 'POST'
         ? await readBody(request) : null;
       const room = rooms.get(code);
       const token = (request.headers.authorization || '').replace(/^Bearer /, '');
@@ -255,6 +281,15 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
         }
         return send(response, 200, { ok: true });
       }
+      if (operation === 'appearance' && request.method === 'POST') {
+        if (!avatars.has(body?.color)) throw new RequestError(400, 'invalid_color');
+        keepAlive(room, member);
+        if (member.color !== body.color) {
+          member.color = body.color;
+          publish(room);
+        }
+        return send(response, 200, { ok: true });
+      }
       if (operation === 'action' && request.method === 'POST') {
         if (!body || !actions.has(body.kind)) throw new RequestError(400, 'invalid_action');
         const target = [...room.members.values()].find(item => item.id === body.target);
@@ -267,9 +302,10 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
       }
       throw new RequestError(404, 'unknown_route');
     } catch (error) {
-      if (response.destroyed) return;
-      if (!(error instanceof RequestError)) console.error(error);
-      send(response, error.status ?? 500, { error: error instanceof RequestError ? error.message : 'server_error' });
+      if (response.destroyed || response.headersSent) return;
+      const expected = error instanceof RequestError || error instanceof SocialError;
+      if (!expected) console.error(error);
+      send(response, expected ? error.status : 500, { error: expected ? error.message : 'server_error' });
     }
   });
   const timer = setInterval(sweep, 4_000);
@@ -281,7 +317,11 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const host = process.env.PAWROOM_HOST ?? '0.0.0.0';
   const port = Number(process.env.PORT ?? 8765);
-  const server = makeRelay();
+  const store = process.env.PAWROOM_SOCIAL_FILE ?? '.pawroom-tools/friends.json';
+  const server = makeRelay({
+    socialStore: store === ':memory:' ? undefined : store,
+    updateDirectory: process.env.PAWROOM_UPDATE_DIR ?? '.pawroom-tools/updates',
+  });
   server.on('error', error => {
     console.error(`Pawroom relay could not start: ${error.message}`);
     process.exitCode = 1;

@@ -35,7 +35,7 @@ namespace Pawroom
         public ChatWindow(Func<Conversation, string, Task<string>> send)
         {
             this.send = send;
-            Title = "同桌聊天 · Pawroom";
+            Title = "好友聊天 · 陪陪";
             Width = 448;
             Height = Math.Min(540, SystemParameters.WorkArea.Height);
             MinWidth = 340;
@@ -94,6 +94,12 @@ namespace Pawroom
             RefreshComposer();
         }
 
+        public void FocusDraft()
+        {
+            var draft = Element<TextBox>("Draft");
+            if (draft.IsEnabled) draft.Focus();
+        }
+
         public void UpdateMessages(Conversation conversation)
         {
             if (Current != conversation) return;
@@ -132,7 +138,7 @@ namespace Pawroom
             var selected = Current;
             bool currentRoom = live != null && selected == live;
             Element<TextBlock>("Status").Text = currentRoom ? liveStatus :
-                selected != null ? "房间 " + selected.Code + "  ·  本机记录" : "加入双人房后就可以和同桌聊天。";
+                selected != null ? "房间 " + selected.Code + "  ·  本机记录" : "加入双人房后就可以和好友聊天。";
             var draft = Element<TextBox>("Draft");
             Element<Grid>("Composer").Visibility = currentRoom ? Visibility.Visible : Visibility.Collapsed;
             draft.IsEnabled = currentRoom && canSend && !sending;

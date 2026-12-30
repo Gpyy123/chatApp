@@ -22,10 +22,13 @@ namespace Pawroom
         private static void Main(string[] args)
         {
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            var options = Preferences.Load();
+            bool friendTest = args.Length == 2 && args[0] == "--friend-test";
+            var options = friendTest ? new Preferences { SaveToDisk = false, Nickname = "测试玩家" } : Preferences.Load();
             bool autoHost = (args.Length == 2 || args.Length == 3) && args[0] == "--host";
+            bool friendHost = args.Length == 3 && args[0] == "--friend-host";
             Uri hostInviteAddress = null;
-            if (autoHost || (args.Length == 2 && args[0] == "--server"))
+            Uri friendHostAddress = null;
+            if (autoHost || friendHost || friendTest || (args.Length == 2 && args[0] == "--server"))
             {
                 try
                 {
@@ -33,30 +36,35 @@ namespace Pawroom
                     options.UseTemporaryAddress = true;
                     if (autoHost && args.Length == 3)
                         hostInviteAddress = Relay.ReadAddress(args[2]);
+                    if (friendHost) friendHostAddress = FriendsClient.ReadServiceAddress(args[2]);
+                    if (friendTest && Relay.ReadAddress(args[1]).IsLoopback)
+                        friendHostAddress = FriendsClient.ReadServiceAddress(args[1]);
                 }
                 catch (RelayError)
                 {
-                    MessageBox.Show("请填写有效的联机服务地址。", "爪爪同桌");
+                    MessageBox.Show("请填写有效的联机服务地址。", "陪陪");
                     return;
                 }
             }
             try
             {
-                application.Run(new PanelWindow(options, autoHost: autoHost, hostInviteAddress: hostInviteAddress));
+                application.Run(new PanelWindow(options, autoHost: autoHost,
+                    hostInviteAddress: hostInviteAddress, friendHostAddress: friendHostAddress));
             }
             catch (Exception error)
             {
-                MessageBox.Show("无法启动爪爪同桌。\n" + error.Message, "爪爪同桌", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show("无法启动陪陪。\n" + error.Message, "陪陪", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
 
-    internal sealed class PanelWindow : Window
+    internal sealed partial class PanelWindow : Window
     {
         private readonly Preferences preferences;
         private readonly Uri hostInviteAddress;
         private readonly Grid layout;
         private readonly PetWindow localPet;
+        private readonly PetPlacement placement;
         private readonly Forms.NotifyIcon tray;
         private readonly Icon trayIcon;
         private readonly Forms.ToolStripMenuItem trayPets;
@@ -72,7 +80,6 @@ namespace Pawroom
         private bool petsVisible = true;
         private bool quitting;
         private bool quitComplete;
-        private System.Drawing.Rectangle? anchor;
         private string roomColor;
         private readonly ChatHistory chatHistory;
         private ChatWindow chatWindow;
@@ -81,14 +88,15 @@ namespace Pawroom
         private bool supportsChat;
         private int unreadMessages;
         private bool savingNickname;
+        private bool changingAppearance;
 
         public PanelWindow(Preferences preferences, ChatHistory chatHistory = null, bool autoHost = false,
-            Uri hostInviteAddress = null)
+            Uri hostInviteAddress = null, Uri friendHostAddress = null)
         {
             this.preferences = preferences;
             this.hostInviteAddress = hostInviteAddress;
             this.chatHistory = chatHistory ?? new ChatHistory();
-            Title = "爪爪同桌 · Pawroom";
+            Title = "陪陪";
             Width = 430;
             SizeToContent = SizeToContent.Height;
             MaxHeight = Math.Min(670, SystemParameters.WorkArea.Height);
@@ -103,18 +111,23 @@ namespace Pawroom
             Element<TextBox>("ServerAddress").Text = preferences.Address;
             Element<TextBox>("NicknameInput").Text = preferences.Nickname;
             localPet = new PetWindow(preferences.Color, "我的桌宠", () => GestureAt("pet", false), OpenPanel, TogglePets);
+            placement = new PetPlacement(localPet, OpenChat);
 
             using (var stream = GetType().Assembly.GetManifestResourceStream("pawroom.ico"))
             using (var icon = new Icon(stream))
                 trayIcon = (Icon)icon.Clone();
             var menu = new Forms.ContextMenuStrip();
-            menu.Items.Add("打开爪爪同桌", null, delegate { OpenPanel(); });
-            menu.Items.Add("同桌聊天", null, delegate { OpenChat(); });
+            menu.Items.Add("打开陪陪", null, delegate { OpenPanel(); });
+            menu.Items.Add("好友聊天", null, delegate { OpenChat(); });
+            menu.Items.Add("好友", null, delegate { OpenFriends(); });
+            trayUpdate = menu.Items.Add("更新", null, async delegate { await InstallUpdate(); });
+            trayUpdate.Visible = false;
             trayPets = (Forms.ToolStripMenuItem)menu.Items.Add("隐藏桌宠", null, delegate { TogglePets(); });
             menu.Items.Add("回到桌角", null, delegate { ResetPlacement(); });
-            menu.Items.Add("退出爪爪同桌", null, async delegate { await Quit(); });
-            tray = new Forms.NotifyIcon { Text = "爪爪同桌", Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
+            menu.Items.Add("退出陪陪", null, async delegate { await Quit(); });
+            tray = new Forms.NotifyIcon { Text = "陪陪", Icon = trayIcon, ContextMenuStrip = menu, Visible = true };
             tray.DoubleClick += delegate { OpenPanel(); };
+            tray.BalloonTipClicked += delegate { if (onTrayNoticeClick != null) onTrayNoticeClick(); };
 
             Element<Button>("HidePanel").Click += delegate { Hide(); };
             Element<Button>("SettingsButton").Click += delegate
@@ -126,8 +139,8 @@ namespace Pawroom
             };
             Element<Button>("ResetButton").Click += delegate { ResetPlacement(); };
             Element<Button>("PetsButton").Click += delegate { TogglePets(); };
-            Element<Button>("Klee").Click += delegate { SetColor("klee"); };
-            Element<Button>("Melody").Click += delegate { SetColor("melody"); };
+            Element<Button>("Klee").Click += async delegate { await SetColor("klee"); };
+            Element<Button>("Melody").Click += async delegate { await SetColor("melody"); };
             Element<Button>("SaveNickname").Click += async delegate { await SaveNickname(); };
             Element<TextBox>("NicknameInput").KeyDown += async delegate(object sender, System.Windows.Input.KeyEventArgs e)
             {
@@ -138,6 +151,8 @@ namespace Pawroom
             Element<Button>("Leave").Click += async delegate { await Leave(); };
             Element<Button>("CopyCode").Click += delegate { CopyCode(); };
             Element<Button>("ChatButton").Click += delegate { OpenChat(); };
+            Element<Button>("FriendsButton").Click += delegate { OpenFriends(); };
+            Element<Button>("InstallUpdateButton").Click += async delegate { await InstallUpdate(); };
             Element<Button>("Wave").Click += delegate { GestureAt("wave", companion != null && companion.online && !reconnecting); };
             Element<Button>("Pet").Click += delegate { GestureAt("pet", companion != null && companion.online && !reconnecting); };
             Element<Button>("Feed").Click += delegate { GestureAt("feed", companion != null && companion.online && !reconnecting); };
@@ -160,6 +175,7 @@ namespace Pawroom
                 {
                     if (entry == null && !connecting) await Enter(false);
                 };
+            ConfigureFriends(friendHostAddress, autoHost);
             StateChanged += delegate
             {
                 if (WindowState == WindowState.Minimized) Hide();
@@ -184,6 +200,7 @@ namespace Pawroom
         {
             if (quitting) return;
             quitting = true;
+            StopFriends();
             Hide();
             await Leave();
             chatHistory.FlushPending();
@@ -203,14 +220,31 @@ namespace Pawroom
             Activate();
         }
 
-        private void SetColor(string color)
+        private async Task SetColor(string color)
         {
-            if (entry != null || connecting) return;
-            preferences.Color = color;
-            preferences.Save();
-            localPet.SetColor(color);
+            if (connecting || reconnecting || changingAppearance || quitting) return;
+            changingAppearance = true;
             UpdatePanel();
-            ShowFeedback("桌宠已换成" + (color == "klee" ? "可莉" : "美乐蒂") + "。");
+            try
+            {
+                var session = entry;
+                if (session != null) await relay.ChangeAppearance(session, color);
+                preferences.Color = color;
+                preferences.Save();
+                if (entry == null) localPet.SetColor(color);
+                ShowFeedback("桌宠已换成" + (color == "klee" ? "可莉" : "美乐蒂") + "。");
+            }
+            catch (Exception error)
+            {
+                var failure = error as RelayError;
+                ShowFeedback(failure != null && failure.Code == "unknown_route" ?
+                    "请更新并重启开房服务，再切换形象。" : Explain(error), true);
+            }
+            finally
+            {
+                changingAppearance = false;
+                UpdatePanel();
+            }
         }
 
         private async Task SaveNickname()
@@ -255,8 +289,7 @@ namespace Pawroom
                 localPet.Show();
                 bool newPetWindow = remotePet != null && !remotePet.IsLoaded;
                 if (remotePet != null) remotePet.Show();
-                if (anchor == null) ResetPlacement();
-                else if (newPetWindow) remotePet.PlaceAtCorner(anchor.Value, 1);
+                if (newPetWindow) placement.PlaceCompanion();
             }
             else
             {
@@ -268,9 +301,7 @@ namespace Pawroom
 
         private void ResetPlacement()
         {
-            anchor = Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea;
-            if (localPet.IsLoaded) localPet.PlaceAtCorner(anchor.Value, 0);
-            if (remotePet != null && remotePet.IsLoaded) remotePet.PlaceAtCorner(anchor.Value, 1);
+            placement.Reset(Forms.Screen.FromPoint(Forms.Cursor.Position).WorkingArea);
             if (!petsVisible) ShowFeedback("已设为桌角。点击「显示桌宠」让小猫回来。");
         }
 
@@ -300,10 +331,10 @@ namespace Pawroom
         {
             Element<TextBlock>("InviteHint").Visibility = Element<TextBox>("InviteInput").Text.Length == 0
                 ? Visibility.Visible : Visibility.Collapsed;
-            Element<Button>("CreateRoom").IsEnabled = !connecting && !savingNickname;
+            Element<Button>("CreateRoom").IsEnabled = !connecting && !savingNickname && !changingAppearance;
             string code;
             Uri address;
-            Element<Button>("JoinRoom").IsEnabled = !connecting && !savingNickname && ReadInvite(out code, out address);
+            Element<Button>("JoinRoom").IsEnabled = !connecting && !savingNickname && !changingAppearance && ReadInvite(out code, out address);
         }
 
         private void RememberAddress()
@@ -319,7 +350,7 @@ namespace Pawroom
 
         private async Task Enter(bool joining)
         {
-            if (connecting || savingNickname || entry != null || quitting) return;
+            if (friendsClient != null || connecting || savingNickname || changingAppearance || entry != null || quitting) return;
             string code = null;
             Uri invitedAddress = null;
             if (joining && !ReadInvite(out code, out invitedAddress)) return;
@@ -331,24 +362,15 @@ namespace Pawroom
                 Uri address = invitedAddress ?? Relay.ReadAddress(Element<TextBox>("ServerAddress").Text);
                 var connection = new Relay(address);
                 Entry result = await connection.Enter(code, preferences.Color, preferences.Nickname);
-                ValidateEntry(result);
                 if (quitting) return;
                 if (invitedAddress == null)
                 {
                     preferences.Address = address.AbsoluteUri.TrimEnd('/');
                     preferences.Save();
                 }
-                relay = connection;
-                entry = result;
-                roomInviteAddress = joining ? address : (hostInviteAddress ?? address);
+                StartRoom(connection, result, joining ? address : (hostInviteAddress ?? address));
                 if (joining) Element<TextBox>("InviteInput").Clear();
-                conversation = chatHistory.Start(result.code);
-                revision = result.revision;
-                roomLoop = new CancellationTokenSource();
-                Apply(result);
-                RefreshChatChoices(true);
-                ShowFeedback(joining ? "你们现在是同桌啦。" : "点击「复制邀请」，把整条邀请发给朋友。");
-                Watch(connection, result, roomLoop);
+                ShowFeedback(joining ? "已和好友联机。" : "点击「复制邀请」，把整条邀请发给好友。");
             }
             catch (Exception problem)
             {
@@ -360,6 +382,20 @@ namespace Pawroom
                 connecting = false;
                 UpdatePanel();
             }
+        }
+
+        private void StartRoom(Relay connection, Entry result, Uri invitation)
+        {
+            ValidateEntry(result);
+            relay = connection;
+            entry = result;
+            roomInviteAddress = result.privateRoom ? null : invitation;
+            conversation = chatHistory.Start(result.code);
+            revision = result.revision;
+            roomLoop = new CancellationTokenSource();
+            Apply(result);
+            RefreshChatChoices(true);
+            Watch(connection, result, roomLoop);
         }
 
         private static void ValidateEntry(Entry result)
@@ -427,26 +463,35 @@ namespace Pawroom
             bool companionLeft = next == null && companion != null;
             if (next == null || newCompanion)
             {
-                if (remotePet != null) remotePet.Close();
+                if (remotePet != null)
+                {
+                    placement.SetCompanion(null);
+                    remotePet.Close();
+                }
                 remotePet = null;
             }
             companion = next;
             if (newCompanion)
             {
-                remotePet = new PetWindow(next.color, "同桌的桌宠", () => GestureAt("pet", true), OpenPanel, TogglePets);
+                remotePet = new PetWindow(next.color, "好友的桌宠", () => GestureAt("pet", true), OpenPanel, TogglePets);
+                placement.SetCompanion(remotePet);
                 if (petsVisible)
                 {
                     remotePet.Show();
-                    if (anchor == null) ResetPlacement();
-                    else remotePet.PlaceAtCorner(anchor.Value, 1);
+                    placement.PlaceCompanion();
                 }
             }
-            if (remotePet != null) remotePet.Opacity = next.online ? 1 : .48;
+            if (remotePet != null)
+            {
+                remotePet.SetColor(next.color);
+                remotePet.Opacity = next.online ? 1 : .48;
+            }
             supportsChat = state.messages != null;
             RecordChat(conversation, entry.self, state.messages);
             UpdatePanel();
             if (newCompanion) ShowFeedback(FriendName() + "加入了。点桌宠可以互动。");
-            if (companionLeft) ShowFeedback("同桌离开了。你可以用当前邀请码再邀请朋友。");
+            if (companionLeft) ShowFeedback(entry.privateRoom ? "好友离开了。你可以退出房间后再去好友页敲门。" :
+                "好友离开了。你可以用当前邀请码再邀请好友。");
             foreach (var gesture in state.events ?? new Gesture[0])
                 if (gesture != null && gesture.revision > revision)
                     Play(gesture.kind, gesture.target != entry.self, gesture.from != entry.self);
@@ -479,7 +524,12 @@ namespace Pawroom
         {
             if (roomLoop != null) roomLoop.Cancel();
             roomLoop = null;
-            if (remotePet != null) remotePet.Close();
+            if (entry != null && entry.privateRoom) lastFriendRoom = entry.token;
+            if (remotePet != null)
+            {
+                placement.SetCompanion(null);
+                remotePet.Close();
+            }
             remotePet = null;
             companion = null;
             entry = null;
@@ -487,6 +537,7 @@ namespace Pawroom
             roomInviteAddress = null;
             roomColor = null;
             localPet.SetColor(LocalColor());
+            localPet.DismissChatBubble();
             reconnecting = false;
             conversation = null;
             pendingSend = null;
@@ -507,7 +558,7 @@ namespace Pawroom
             var target = toRemote ? companion : null;
             if (toRemote && (target == null || !target.online || reconnecting))
             {
-                ShowFeedback("同桌还没连上，稍等一下。", true);
+                ShowFeedback("好友还没连上，稍等一下。", true);
                 return;
             }
             try { await relay.Act(session, kind, target == null ? session.self : target.id); }
@@ -546,7 +597,7 @@ namespace Pawroom
             };
             preview.Tag = animation;
             animation.Start();
-            ShowFeedback((fromRemote ? FriendName() : "你") + "给" + (toRemote ? "同桌的桌宠" : "你的桌宠") + "送了一次" + action + "。");
+            ShowFeedback((fromRemote ? FriendName() : "你") + "给" + (toRemote ? "好友的桌宠" : "你的桌宠") + "送了一次" + action + "。");
         }
 
         private string CompanionColor()
@@ -556,7 +607,7 @@ namespace Pawroom
 
         private string FriendName()
         {
-            return companion == null || String.IsNullOrWhiteSpace(companion.nickname) ? "同桌" : companion.nickname;
+            return companion == null || String.IsNullOrWhiteSpace(companion.nickname) ? "好友" : companion.nickname;
         }
 
         private string LocalColor()
@@ -586,14 +637,15 @@ namespace Pawroom
         {
             bool inRoom = entry != null;
             bool together = companion != null && companion.online && !reconnecting;
-            Element<StackPanel>("Lobby").Visibility = inRoom ? Visibility.Collapsed : Visibility.Visible;
+            Element<StackPanel>("Lobby").Visibility = inRoom || friendsClient != null ? Visibility.Collapsed : Visibility.Visible;
+            Element<TextBlock>("FriendsHint").Visibility = !inRoom && friendsClient != null ? Visibility.Visible : Visibility.Collapsed;
             Element<StackPanel>("Room").Visibility = inRoom ? Visibility.Visible : Visibility.Collapsed;
             Element<Button>("Leave").Visibility = inRoom ? Visibility.Visible : Visibility.Collapsed;
             Element<TextBlock>("PresenceText").Text = reconnecting ? "正在重连" :
-                together ? "双人在线" : inRoom ? "等待同桌" : "单人陪伴";
+                together ? "双人在线" : inRoom ? "等待好友" : "单人陪伴";
             Element<System.Windows.Shapes.Ellipse>("StatusDot").Fill = new SolidColorBrush(
                 reconnecting ? System.Windows.Media.Color.FromRgb(182, 129, 62) : System.Windows.Media.Color.FromRgb(94, 143, 98));
-            Element<TextBlock>("HeroText").Text = together ? "和同桌打个招呼吧。" : "拖到桌角，给自己留个小伙伴。";
+            Element<TextBlock>("HeroText").Text = together ? "和好友打个招呼吧。" : "拖到桌角，给自己留个小伙伴。";
             var selfPreview = Element<System.Windows.Controls.Image>("PreviewSelf");
             var friendPreview = Element<System.Windows.Controls.Image>("PreviewFriend");
             if (!CurrentArt(selfPreview, LocalColor())) selfPreview.Source = Art.Sprite(LocalColor());
@@ -601,13 +653,16 @@ namespace Pawroom
             friendPreview.Opacity = together ? 1 : .60;
             if (inRoom)
             {
-                Element<TextBlock>("RoomCode").Text = entry.code;
-                Element<TextBlock>("RoomNote").Text = together ? "你 · " + preferences.Nickname + "\n同桌 · " + FriendName() :
-                    companion != null ? FriendName() + "暂时离线，房间会保留一会儿。" : "把整条邀请发给朋友，对方粘贴后即可加入。";
+                Element<TextBlock>("RoomCode").Text = entry.privateRoom ? "好友房间" : entry.code;
+                Element<Button>("CopyCode").Visibility = entry.privateRoom ? Visibility.Collapsed : Visibility.Visible;
+                Element<TextBlock>("RoomNote").Text = together ? "你 · " + preferences.Nickname + "\n好友 · " + FriendName() :
+                    companion != null ? FriendName() + "暂时离线，房间会保留一会儿。" :
+                        entry.privateRoom ? "好友已离开。退出房间后可以再去好友页敲门。" : "把整条邀请发给好友，对方粘贴后即可加入。";
             }
-            Element<TextBlock>("TargetText").Text = together ? "对同桌的桌宠" : "对自己的桌宠";
-            Element<Button>("Klee").IsEnabled = !inRoom && !connecting && preferences.Color != "klee";
-            Element<Button>("Melody").IsEnabled = !inRoom && !connecting && preferences.Color != "melody";
+            Element<TextBlock>("TargetText").Text = together ? "对好友的桌宠" : "对自己的桌宠";
+            bool canChangeAppearance = !connecting && !reconnecting && !changingAppearance;
+            Element<Button>("Klee").IsEnabled = canChangeAppearance && LocalColor() != "klee";
+            Element<Button>("Melody").IsEnabled = canChangeAppearance && LocalColor() != "melody";
             Element<Button>("SaveNickname").IsEnabled = !savingNickname && !connecting && !reconnecting;
             Element<TextBox>("NicknameInput").IsReadOnly = savingNickname || connecting;
             Element<TextBox>("ServerAddress").IsReadOnly = hostInviteAddress != null || inRoom || connecting;
@@ -616,6 +671,7 @@ namespace Pawroom
             trayPets.Text = visibilityLabel;
             RefreshEntryControls();
             RefreshChatState();
+            RefreshFriends();
         }
 
         private void OpenChat()
@@ -636,6 +692,7 @@ namespace Pawroom
             chatWindow.Show();
             chatWindow.WindowState = WindowState.Normal;
             chatWindow.Activate();
+            chatWindow.FocusDraft();
         }
 
         private void RefreshChatChoices(bool selectLive)
@@ -649,6 +706,7 @@ namespace Pawroom
         {
             Element<Button>("ChatButton").Content = entry == null ? "聊天记录" :
                 unreadMessages > 0 ? "聊天  ·  " + unreadMessages + " 条未读" : "聊天";
+            placement.SetUnread(entry != null, unreadMessages);
             if (chatWindow == null) return;
             string blocked = ChatBlockReason();
             string status = blocked ?? (companion.online ? FriendName() + "在线" : FriendName() + "暂时离线，重新连上后可收到消息。");
@@ -657,23 +715,39 @@ namespace Pawroom
 
         private string ChatBlockReason()
         {
-            if (entry == null) return "加入双人房后就可以和同桌聊天。";
+            if (entry == null) return "加入双人房后就可以和好友聊天。";
             if (reconnecting) return "正在重连，连上后可发送消息。";
             if (!supportsChat) return "请更新并重启联机服务。";
-            if (companion == null) return "等待同桌加入房间。";
-            return companion.chat ? null : "请让同桌更新到支持聊天的版本。";
+            if (companion == null) return "等待好友加入房间。";
+            return companion.chat ? null : "请让好友更新到支持聊天的版本。";
         }
 
         private void RecordChat(Conversation history, string self, ChatMessage[] messages)
         {
             if (history == null || messages == null) return;
             int previousCount = history.Messages.Count;
+            int previousRevision = previousCount == 0 ? 0 : history.Messages[previousCount - 1].Message.revision;
             int received = chatHistory.Record(history, self, messages);
             if (history.Messages.Count == previousCount) return;
             if (history != conversation)
             {
                 RefreshChatChoices(false);
                 return;
+            }
+            var latest = history.Messages[history.Messages.Count - 1];
+            if (latest.Message.revision > previousRevision)
+            {
+                if (latest.Mine)
+                {
+                    if (remotePet != null) remotePet.DismissChatBubble();
+                    localPet.ShowChatBubble(latest.Text);
+                }
+                else
+                {
+                    localPet.DismissChatBubble();
+                    if (remotePet != null && companion.id == latest.Message.from)
+                        remotePet.ShowChatBubble(latest.Text);
+                }
             }
             if (received > 0 && (chatWindow == null || !chatWindow.IsActive || chatWindow.Current != conversation))
                 unreadMessages += received;
@@ -719,7 +793,7 @@ namespace Pawroom
                         case "chat_rate": return "发得太快了，稍等一下再试。";
                         case "chat_limit": return "这个房间已达消息上限。可创建新房间继续聊。";
                         case "chat_unsupported": return "请更新双方客户端和联机服务。";
-                        case "target_missing": return "同桌已退出房间。";
+                        case "target_missing": return "好友已退出房间。";
                     }
                 }
                 return "暂未确认发送，请重试。";
@@ -758,8 +832,8 @@ namespace Pawroom
                     case "invalid_nickname": return "请输入 1 到 20 个字符的昵称。";
                     case "invalid_color": return "请更新并重启联机服务后再开房。";
                     case "room_missing": return "找不到这个房间。请检查邀请码和服务地址。";
-                    case "room_full": return "这个房间已经有两位同桌。";
-                    case "target_missing": return "同桌暂时离线，等小猫回来再试。";
+                    case "room_full": return "这个房间人数已满，最多两人。";
+                    case "target_missing": return "好友暂时离线，等小猫回来再试。";
                     case "session_lost": return "房间已失效，请重新创建或加入。";
                     case "rate_limited": return "操作太频繁，请稍等一会儿再试。";
                     case "at_capacity": return "联机服务暂时满了，请稍后试试。";

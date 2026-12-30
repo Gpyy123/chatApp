@@ -1,4 +1,4 @@
-﻿param([switch] $Tailscale)
+﻿param([switch] $Tailscale, [switch] $LegacyRoom)
 
 $ErrorActionPreference = 'Stop'
 
@@ -22,6 +22,7 @@ $client = Join-Path $PSScriptRoot 'dist\Pawroom.exe'
 if (!(Test-Path -LiteralPath $client)) { & (Join-Path $PSScriptRoot 'build.ps1') }
 $tools = Join-Path $PSScriptRoot '.pawroom-tools'
 $null = New-Item -ItemType Directory -Path $tools -Force
+$friends = $Tailscale -and !$LegacyRoom
 $tunnel = Join-Path $PSScriptRoot 'cloudflared.exe'
 
 function Get-TailscalePort($serveConfig) {
@@ -58,6 +59,17 @@ if ($Tailscale) {
     if ($LASTEXITCODE -ne 0) { throw '无法读取 Tailscale 已用端口。' }
     $serveConfig = $serveJson | Out-String | ConvertFrom-Json
     $funnelPort = Get-TailscalePort $serveConfig
+    $friendsPortFile = Join-Path $tools 'friends-port.txt'
+    if ($friends -and (Test-Path -LiteralPath $friendsPortFile)) {
+        $savedPort = (Get-Content -Raw -LiteralPath $friendsPortFile).Trim()
+        if ($savedPort -notin '443', '8443', '10000') { throw '好友服务保存的端口无效。' }
+        $used = @($serveConfig.TCP.PSObject.Properties.Name)
+        foreach ($foreground in $serveConfig.Foreground.PSObject.Properties) {
+            $used += @($foreground.Value.TCP.PSObject.Properties.Name)
+        }
+        if ($savedPort -in $used) { throw "好友服务端口 $savedPort 已被占用，请先关闭旧开房窗口或腾出该端口。" }
+        $funnelPort = [int]$savedPort
+    }
     $publicHost = $status.Self.DNSName.TrimEnd('.')
     $portSuffix = if ($funnelPort -eq 443) { '' } else { ":$funnelPort" }
 } elseif (!(Test-Path -LiteralPath $tunnel)) {
@@ -98,9 +110,12 @@ $relay = $gateway = $app = $null
 
 $exitCode = 0
 try {
-    Write-Host '正在连接，成功后会自动打开桌宠并创建房间…'
+    if ($friends) { Write-Host '正在连接，成功后会自动打开桌宠的好友页…' }
+    else { Write-Host '正在连接，成功后会自动打开桌宠并创建房间…' }
     $env:PAWROOM_HOST = '127.0.0.1'
     $env:PORT = '0'
+    $env:PAWROOM_SOCIAL_FILE = Join-Path $tools 'friends.json'
+    $env:PAWROOM_UPDATE_DIR = Join-Path $tools 'updates'
     $source = Join-Path $PSScriptRoot 'relay\server.mjs'
     $relay = Start-Process -FilePath $nodeExe -ArgumentList ('"{0}"' -f $source) -WindowStyle Hidden -PassThru `
         -RedirectStandardOutput $relayLog -RedirectStandardError (Join-Path $session 'relay-error.log')
@@ -164,8 +179,14 @@ try {
         return $false
     }
     if (!$ready) { throw "公网地址暂时无法访问。日志在 $session" }
-    $app = Start-Process -FilePath $client -ArgumentList @('--host', $local, $publicUrl) -PassThru
-    Write-Host '已开通联机。请在桌宠面板点「复制邀请」，把整条发给朋友。联机时请保留此窗口。'
+    if ($friends) {
+        Set-Content -LiteralPath $friendsPortFile -Value $funnelPort -Encoding ASCII
+        $app = Start-Process -FilePath $client -ArgumentList @('--friend-host', $local, $publicUrl) -PassThru
+        Write-Host '好友服务已启动。第一次请在好友页点「复制我的名片」。以后从好友页敲门，联机时请保留此窗口。'
+    } else {
+        $app = Start-Process -FilePath $client -ArgumentList @('--host', $local, $publicUrl) -PassThru
+        Write-Host '已开通联机。请在桌宠面板点「复制邀请」，把整条发给朋友。联机时请保留此窗口。'
+    }
     do {
         if ($app.WaitForExit(500)) { break }
         if ($relay.HasExited -or $gateway.HasExited) { throw "联机连接已关闭。请重新开房并发送新邀请。日志在 $session" }

@@ -39,9 +39,11 @@ namespace Pawroom
 
     internal sealed class PetWindow : Window
     {
+        public const int SpriteSize = 136;
         private readonly Image sprite;
         private readonly Border bubble;
         private readonly TextBlock bubbleText;
+        private readonly PetChatBubble chatBubble;
         private readonly TranslateTransform bounce = new TranslateTransform();
         private readonly DispatcherTimer settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1850) };
         private readonly DispatcherTimer idle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(115) };
@@ -50,13 +52,19 @@ namespace Pawroom
         private Drawing.Point pressedAt;
         private Drawing.Point windowAt;
         private bool dragging;
+        private bool separateDrag;
         private IntPtr handle;
+        private readonly MenuItem separateItem;
+
+        public event Action<PetWindow, Drawing.Point, bool> DragMoved;
+        public event Action<PetWindow, bool> DragFinished;
+        public event Action<PetWindow> SeparateRequested;
 
         public PetWindow(string color, string title, Action pet, Action openPanel, Action hidePets)
         {
             this.color = color;
             Title = title;
-            Width = Height = 136;
+            Width = Height = SpriteSize;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -84,6 +92,8 @@ namespace Pawroom
                 Visibility = Visibility.Collapsed, IsHitTestVisible = false
             };
             layout.Children.Add(bubble);
+            chatBubble = new PetChatBubble(layout);
+            layout.Children.Add(chatBubble);
             Content = layout;
 
             SourceInitialized += delegate
@@ -93,7 +103,7 @@ namespace Pawroom
                 const int noActivate = 0x08000000;
                 SetWindowLong(handle, extendedStyle, GetWindowLong(handle, extendedStyle) | noActivate);
             };
-            PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
+            sprite.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 RectNative rect;
                 if (!GetCursorPos(out pressedAt) || !GetWindowRect(handle, out rect)) return;
@@ -108,14 +118,22 @@ namespace Pawroom
                 if (!IsMouseCaptured || !GetCursorPos(out position)) return;
                 int x = position.X - pressedAt.X;
                 int y = position.Y - pressedAt.Y;
-                if (Math.Abs(x) > 4 || Math.Abs(y) > 4) dragging = true;
-                if (dragging) Move(windowAt.X + x, windowAt.Y + y);
+                if (!dragging && (Math.Abs(x) > 4 || Math.Abs(y) > 4))
+                {
+                    dragging = true;
+                    separateDrag = (Keyboard.Modifiers & ModifierKeys.Shift) != 0;
+                }
+                if (dragging && DragMoved != null)
+                    DragMoved(this, new Drawing.Point(windowAt.X + x, windowAt.Y + y), separateDrag);
             };
             PreviewMouseLeftButtonUp += delegate(object sender, MouseButtonEventArgs e)
             {
                 if (!IsMouseCaptured) return;
                 ReleaseMouseCapture();
-                if (dragging) SnapToEdge();
+                if (dragging)
+                {
+                    if (DragFinished != null) DragFinished(this, !separateDrag);
+                }
                 else pet();
                 e.Handled = true;
             };
@@ -136,18 +154,26 @@ namespace Pawroom
             {
                 if (IsVisible && !settle.IsEnabled) idle.Start();
                 else idle.Stop();
+                if (!IsVisible) DismissChatBubble();
             };
-            Closed += delegate { settle.Stop(); idle.Stop(); };
+            LocationChanged += delegate { chatBubble.FollowPet(); };
+            Closed += delegate { settle.Stop(); idle.Stop(); DismissChatBubble(); };
             layout.ContextMenu = new ContextMenu();
-            AddMenuItem(layout.ContextMenu, "打开爪爪同桌", openPanel);
+            AddMenuItem(layout.ContextMenu, "打开陪陪", openPanel);
+            separateItem = AddMenuItem(layout.ContextMenu, "分开摆放", () =>
+            {
+                if (SeparateRequested != null) SeparateRequested(this);
+            });
+            ShowSeparateAction(false);
             AddMenuItem(layout.ContextMenu, "隐藏桌宠", hidePets);
         }
 
-        private static void AddMenuItem(ContextMenu menu, string title, Action action)
+        private static MenuItem AddMenuItem(ContextMenu menu, string title, Action action)
         {
             var item = new MenuItem { Header = title };
             item.Click += delegate { action(); };
             menu.Items.Add(item);
+            return item;
         }
 
         public void SetColor(string value)
@@ -155,6 +181,16 @@ namespace Pawroom
             if (color == value) return;
             color = value;
             sprite.Source = Art.Sprite(color);
+        }
+
+        public void ShowChatBubble(string text)
+        {
+            if (IsVisible) chatBubble.ShowMessage(text);
+        }
+
+        public void DismissChatBubble()
+        {
+            chatBubble.Dismiss();
         }
 
         public void Play(string kind)
@@ -182,36 +218,24 @@ namespace Pawroom
             settle.Start();
         }
 
-        public void PlaceAtCorner(Drawing.Rectangle work, int slot)
+        public void ShowSeparateAction(bool available)
         {
-            RectNative rect;
-            if (!GetWindowRect(handle, out rect)) return;
-            int width = rect.Right - rect.Left;
-            int height = rect.Bottom - rect.Top;
-            Move(Math.Max(work.Left, work.Right - width - 10 - width * slot), Math.Max(work.Top, work.Bottom - height - 4));
+            separateItem.Visibility = available ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        private void SnapToEdge()
+        public Drawing.Rectangle DesktopBounds
         {
-            RectNative rect;
-            if (!GetWindowRect(handle, out rect)) return;
-            var work = Forms.Screen.FromRectangle(Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom)).WorkingArea;
-            int right = Math.Max(work.Left, work.Right - (rect.Right - rect.Left));
-            int bottom = Math.Max(work.Top, work.Bottom - (rect.Bottom - rect.Top));
-            Move(Snap(rect.Left, work.Left, right), Snap(rect.Top, work.Top, bottom));
+            get
+            {
+                RectNative rect;
+                return GetWindowRect(handle, out rect)
+                    ? Drawing.Rectangle.FromLTRB(rect.Left, rect.Top, rect.Right, rect.Bottom) : Drawing.Rectangle.Empty;
+            }
         }
 
-        private static int Snap(int value, int min, int max)
+        public void MoveTo(Drawing.Point position)
         {
-            int threshold = 25;
-            if (value < min + threshold) return min;
-            if (value > max - threshold) return max;
-            return value;
-        }
-
-        private void Move(int x, int y)
-        {
-            SetWindowPos(handle, IntPtr.Zero, x, y, 0, 0, 0x0001 | 0x0004 | 0x0010);
+            SetWindowPos(handle, IntPtr.Zero, position.X, position.Y, 0, 0, 0x0001 | 0x0004 | 0x0010);
         }
 
         [StructLayout(LayoutKind.Sequential)]
