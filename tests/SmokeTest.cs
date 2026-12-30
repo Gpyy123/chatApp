@@ -39,7 +39,7 @@ namespace Pawroom
         private static async Task Run(string[] args)
         {
             var host = new PanelWindow(new Preferences { Address = args[0], Nickname = "小橘", SaveToDisk = false },
-                new ChatHistory(args[3]), autoHost: true);
+                new ChatHistory(args[3]), autoHost: true, hostInviteAddress: Relay.ReadAddress(args[1]));
             var guest = NewClient("http://127.0.0.1:1", args[4]);
             host.Show();
             guest.Show();
@@ -51,7 +51,9 @@ namespace Pawroom
             var input = Find<TextBox>(guest, "InviteInput");
             input.Text = "pawroom:" + code + ":file:///somewhere";
             if (Find<Button>(guest, "JoinRoom").IsEnabled) throw new Exception("Invites must use HTTP or HTTPS.");
-            input.Text = "pawroom:" + code + ":" + args[1];
+            input.Text = host.GetInvite();
+            if (input.Text != "pawroom:" + code + ":" + Relay.ReadAddress(args[1]).AbsoluteUri)
+                throw new Exception("The host invite should use the proxy address.");
             Click(guest, "JoinRoom");
             await Until(() => BothOnline(host, guest), "Pasting one invite joins without entering a server address");
             await Until(() => Application.Current.Windows.OfType<PetWindow>().Count() == 4, "Both panels own both desktop pets");

@@ -13,6 +13,10 @@ await bind(relay);
 let offline = false;
 const pending = new Set();
 const proxy = createServer((incoming, outgoing) => {
+  if (incoming.method === 'POST' && incoming.url === '/rooms') {
+    outgoing.writeHead(503).end('create must use the local relay');
+    return;
+  }
   if (incoming.url === '/test-offline' || incoming.url === '/test-online') {
     offline = incoming.url === '/test-offline';
     if (offline) {

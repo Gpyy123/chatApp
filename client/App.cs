@@ -23,13 +23,16 @@ namespace Pawroom
         {
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var options = Preferences.Load();
-            bool autoHost = args.Length == 2 && args[0] == "--host";
-            if (args.Length == 2 && (args[0] == "--server" || autoHost))
+            bool autoHost = (args.Length == 2 || args.Length == 3) && args[0] == "--host";
+            Uri hostInviteAddress = null;
+            if (autoHost || (args.Length == 2 && args[0] == "--server"))
             {
                 try
                 {
                     options.Address = Relay.ReadAddress(args[1]).AbsoluteUri;
                     options.UseTemporaryAddress = true;
+                    if (autoHost && args.Length == 3)
+                        hostInviteAddress = Relay.ReadAddress(args[2]);
                 }
                 catch (RelayError)
                 {
@@ -39,7 +42,7 @@ namespace Pawroom
             }
             try
             {
-                application.Run(new PanelWindow(options, autoHost: autoHost));
+                application.Run(new PanelWindow(options, autoHost: autoHost, hostInviteAddress: hostInviteAddress));
             }
             catch (Exception error)
             {
@@ -51,6 +54,7 @@ namespace Pawroom
     internal sealed class PanelWindow : Window
     {
         private readonly Preferences preferences;
+        private readonly Uri hostInviteAddress;
         private readonly Grid layout;
         private readonly PetWindow localPet;
         private readonly Forms.NotifyIcon tray;
@@ -58,7 +62,7 @@ namespace Pawroom
         private readonly Forms.ToolStripMenuItem trayPets;
         private PetWindow remotePet;
         private Relay relay;
-        private Uri roomAddress;
+        private Uri roomInviteAddress;
         private Entry entry;
         private Member companion;
         private CancellationTokenSource roomLoop;
@@ -78,9 +82,11 @@ namespace Pawroom
         private int unreadMessages;
         private bool savingNickname;
 
-        public PanelWindow(Preferences preferences, ChatHistory chatHistory = null, bool autoHost = false)
+        public PanelWindow(Preferences preferences, ChatHistory chatHistory = null, bool autoHost = false,
+            Uri hostInviteAddress = null)
         {
             this.preferences = preferences;
+            this.hostInviteAddress = hostInviteAddress;
             this.chatHistory = chatHistory ?? new ChatHistory();
             Title = "爪爪同桌 · Pawroom";
             Width = 430;
@@ -334,7 +340,7 @@ namespace Pawroom
                 }
                 relay = connection;
                 entry = result;
-                roomAddress = address;
+                roomInviteAddress = joining ? address : (hostInviteAddress ?? address);
                 if (joining) Element<TextBox>("InviteInput").Clear();
                 conversation = chatHistory.Start(result.code);
                 revision = result.revision;
@@ -478,7 +484,7 @@ namespace Pawroom
             companion = null;
             entry = null;
             relay = null;
-            roomAddress = null;
+            roomInviteAddress = null;
             roomColor = null;
             localPet.SetColor(LocalColor());
             reconnecting = false;
@@ -558,12 +564,19 @@ namespace Pawroom
             return roomColor ?? preferences.Color;
         }
 
+        internal string GetInvite()
+        {
+            if (entry == null || roomInviteAddress == null) return null;
+            return "pawroom:" + entry.code + ":" + roomInviteAddress.AbsoluteUri;
+        }
+
         private void CopyCode()
         {
-            if (entry == null || roomAddress == null) return;
+            string invite = GetInvite();
+            if (invite == null) return;
             try
             {
-                Clipboard.SetText("pawroom:" + entry.code + ":" + roomAddress.AbsoluteUri);
+                Clipboard.SetText(invite);
                 ShowFeedback("已复制邀请。请朋友粘贴到加入框，点击「加入」。");
             }
             catch (ExternalException) { ShowFeedback("剪贴板暂时不可用，请再点一次「复制邀请」。", true); }
@@ -597,7 +610,7 @@ namespace Pawroom
             Element<Button>("Melody").IsEnabled = !inRoom && !connecting && preferences.Color != "melody";
             Element<Button>("SaveNickname").IsEnabled = !savingNickname && !connecting && !reconnecting;
             Element<TextBox>("NicknameInput").IsReadOnly = savingNickname || connecting;
-            Element<TextBox>("ServerAddress").IsReadOnly = inRoom || connecting;
+            Element<TextBox>("ServerAddress").IsReadOnly = hostInviteAddress != null || inRoom || connecting;
             var visibilityLabel = petsVisible ? "隐藏桌宠" : "显示桌宠";
             Element<Button>("PetsButton").Content = visibilityLabel;
             trayPets.Text = visibilityLabel;

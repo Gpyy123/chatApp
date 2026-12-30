@@ -164,7 +164,7 @@ try {
         return $false
     }
     if (!$ready) { throw "公网地址暂时无法访问。日志在 $session" }
-    $app = Start-Process -FilePath $client -ArgumentList @('--host', $publicUrl) -PassThru
+    $app = Start-Process -FilePath $client -ArgumentList @('--host', $local, $publicUrl) -PassThru
     Write-Host '已开通联机。请在桌宠面板点「复制邀请」，把整条发给朋友。联机时请保留此窗口。'
     do {
         if ($app.WaitForExit(500)) { break }
