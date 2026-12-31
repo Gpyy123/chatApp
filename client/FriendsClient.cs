@@ -61,7 +61,7 @@ namespace Pawroom
 
         public Task<FriendState> State(string nickname, string color, bool available, CancellationToken stop)
         {
-            return Post("state", new { nickname, color, available }, stop);
+            return Post("state", new { nickname, color, available, niuniu = true }, stop);
         }
 
         public async Task<FriendState> Post(string operation, object body, CancellationToken stop)

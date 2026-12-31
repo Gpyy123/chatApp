@@ -193,11 +193,16 @@
           <TextBox x:Name="ServerAddress" Margin="0,6,0,0" MaxLength="240" AutomationProperties.Name="联机服务地址"/>
           <TextBlock Text="和朋友填写同一个地址后，再创建或加入房间。" FontSize="11" Foreground="#64746A" TextWrapping="Wrap" Margin="0,6,0,0"/>
           <Grid Margin="0,9,0,0">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
             <TextBlock Text="桌宠形象" FontSize="13" FontWeight="Bold" VerticalAlignment="Center"/>
             <Button x:Name="Klee" Grid.Column="1" Content="可莉" Style="{StaticResource Pill}" Height="31" Margin="0,0,6,0"/>
-            <Button x:Name="Melody" Grid.Column="2" Content="美乐蒂" Style="{StaticResource Pill}" Height="31"/>
+            <Button x:Name="Melody" Grid.Column="2" Content="美乐蒂" Style="{StaticResource Pill}" Height="31" Margin="0,0,6,0"/>
+            <Button x:Name="Niuniu" Grid.Column="3" Content="妞妞" Style="{StaticResource Pill}" Height="31"/>
           </Grid>
+          <TextBlock Text="右键任意桌宠，选择「大小」可分别调整。" FontSize="11" Foreground="#64746A" Margin="0,6,0,0"/>
         </StackPanel>
       </Border>
     </StackPanel>

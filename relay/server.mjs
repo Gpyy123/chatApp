@@ -6,7 +6,8 @@ import { serveUpdate } from './updates.mjs';
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const actions = new Set(['wave', 'pet', 'feed']);
-const avatars = new Set(['klee', 'melody']);
+const legacyAvatars = ['klee', 'melody'];
+const avatars = new Set([...legacyAvatars, 'niuniu']);
 const heartbeatTimeout = 35_000;
 const reservationTimeout = 180_000;
 const maxRooms = 200;
@@ -55,7 +56,7 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now, socialStore, 
     store: socialStore, now, limitRegistration: limitEntries,
     readProfile(body) {
       if (!avatars.has(body?.color)) throw new RequestError(400, 'invalid_color');
-      return { nickname: readNickname(body.nickname), color: body.color, chat: true };
+      return { nickname: readNickname(body.nickname), color: body.color, chat: true, niuniu: body.niuniu === true };
     },
     createRoom(first, second) {
       sweep();
@@ -69,7 +70,10 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now, socialStore, 
   function snapshot(room, member, since) {
     return {
       revision: room.revision,
-      members: [...room.members.values()].map(({ id, color, nickname, online, chat }) => ({ id, color, nickname, online, chat })),
+      members: [...room.members.values()].map(({ id, color, nickname, online, chat }) => ({
+        id, color: id !== member.id && color === 'niuniu' && !member.niuniu
+          ? legacyAvatars.find(avatar => avatar !== member.color) : color, nickname, online, chat,
+      })),
       events: room.events.filter(event => event.revision > since),
       messages: member.chat ? room.messages.filter(message =>
         message.revision > since && (message.from === member.id || message.to === member.id)) : undefined,
@@ -129,16 +133,18 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now, socialStore, 
     return nickname;
   }
 
-  function addMember(room, { color, chat, nickname }) {
-    if ([...room.members.values()].some(member => member.color === color)) {
-      color = color === 'klee' ? 'melody' : 'klee';
-    }
+  function addMember(room, { color, chat, nickname, niuniu }) {
+    const choices = niuniu === true ? avatars : legacyAvatars;
+    const occupied = new Set([...room.members.values()].map(member => member.color));
+    if (occupied.has(color) || (color === 'niuniu' && niuniu !== true))
+      color = [...choices].find(avatar => !occupied.has(avatar));
     const token = randomBytes(24).toString('hex');
     const member = {
       id: randomBytes(8).toString('hex'),
       color,
       nickname,
       chat: chat === true,
+      niuniu: niuniu === true,
       seenAt: now(),
       online: true,
       lastAction: -Infinity,
@@ -282,7 +288,7 @@ export function makeRelay({ pollDuration = 18_000, now = Date.now, socialStore, 
         return send(response, 200, { ok: true });
       }
       if (operation === 'appearance' && request.method === 'POST') {
-        if (!avatars.has(body?.color)) throw new RequestError(400, 'invalid_color');
+        if (!avatars.has(body?.color) || (body.color === 'niuniu' && !member.niuniu)) throw new RequestError(400, 'invalid_color');
         keepAlive(room, member);
         if (member.color !== body.color) {
           member.color = body.color;

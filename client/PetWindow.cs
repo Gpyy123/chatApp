@@ -18,6 +18,17 @@ namespace Pawroom
     {
         private static readonly Dictionary<string, BitmapImage> Images = new Dictionary<string, BitmapImage>();
 
+        public static string Name(string color)
+        {
+            switch (color)
+            {
+                case "klee": return "可莉";
+                case "melody": return "美乐蒂";
+                case "niuniu": return "妞妞";
+                default: return null;
+            }
+        }
+
         public static BitmapImage Sprite(string color, string action = "idle")
         {
             var key = color + "-" + action;
@@ -40,6 +51,10 @@ namespace Pawroom
     internal sealed class PetWindow : Window
     {
         public const int SpriteSize = 136;
+        public const int DefaultScale = 100;
+        public const int MinScale = 50;
+        public const int MaxScale = 200;
+        private const int ScaleStep = 25;
         private readonly Image sprite;
         private readonly Border bubble;
         private readonly TextBlock bubbleText;
@@ -55,16 +70,18 @@ namespace Pawroom
         private bool separateDrag;
         private IntPtr handle;
         private readonly MenuItem separateItem;
+        private readonly MenuItem sizeMenu, growItem, shrinkItem, resetSizeItem;
+        public int ScalePercent { get; private set; }
 
         public event Action<PetWindow, Drawing.Point, bool> DragMoved;
         public event Action<PetWindow, bool> DragFinished;
         public event Action<PetWindow> SeparateRequested;
+        public event Action<PetWindow, int> ScaleRequested;
 
-        public PetWindow(string color, string title, Action pet, Action openPanel, Action hidePets)
+        public PetWindow(string color, string title, Action pet, Action openPanel, Action hidePets, int scale = DefaultScale)
         {
             this.color = color;
             Title = title;
-            Width = Height = SpriteSize;
             WindowStyle = WindowStyle.None;
             ResizeMode = ResizeMode.NoResize;
             AllowsTransparency = true;
@@ -157,9 +174,16 @@ namespace Pawroom
                 if (!IsVisible) DismissChatBubble();
             };
             LocationChanged += delegate { chatBubble.FollowPet(); };
+            SizeChanged += delegate { chatBubble.FollowPet(); };
             Closed += delegate { settle.Stop(); idle.Stop(); DismissChatBubble(); };
             layout.ContextMenu = new ContextMenu();
             AddMenuItem(layout.ContextMenu, "打开陪陪", openPanel);
+            sizeMenu = new MenuItem();
+            layout.ContextMenu.Items.Add(sizeMenu);
+            growItem = AddMenuItem(sizeMenu, "放大", () => RequestScale(ScalePercent + ScaleStep));
+            shrinkItem = AddMenuItem(sizeMenu, "缩小", () => RequestScale(ScalePercent - ScaleStep));
+            resetSizeItem = AddMenuItem(sizeMenu, "恢复默认大小", () => RequestScale(DefaultScale));
+            SetScale(scale);
             separateItem = AddMenuItem(layout.ContextMenu, "分开摆放", () =>
             {
                 if (SeparateRequested != null) SeparateRequested(this);
@@ -168,12 +192,32 @@ namespace Pawroom
             AddMenuItem(layout.ContextMenu, "隐藏桌宠", hidePets);
         }
 
-        private static MenuItem AddMenuItem(ContextMenu menu, string title, Action action)
+        private static MenuItem AddMenuItem(ItemsControl menu, string title, Action action)
         {
             var item = new MenuItem { Header = title };
             item.Click += delegate { action(); };
             menu.Items.Add(item);
             return item;
+        }
+
+        public static int NormalizeScale(int value)
+        {
+            return Math.Max(MinScale, Math.Min(MaxScale, value));
+        }
+
+        private void RequestScale(int scale)
+        {
+            if (ScaleRequested != null) ScaleRequested(this, scale);
+        }
+
+        public void SetScale(int scale)
+        {
+            ScalePercent = NormalizeScale(scale);
+            Width = Height = SpriteSize * ScalePercent / 100.0;
+            sizeMenu.Header = "大小 · " + ScalePercent + "%";
+            growItem.IsEnabled = ScalePercent < MaxScale;
+            shrinkItem.IsEnabled = ScalePercent > MinScale;
+            resetSizeItem.IsEnabled = ScalePercent != DefaultScale;
         }
 
         public void SetColor(string value)

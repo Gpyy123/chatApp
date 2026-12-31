@@ -76,8 +76,10 @@ export function makeSocial({ store, now, readProfile, createRoom, hasSeat, limit
       self: id,
       friends: data.profiles[id].friends.map(contact),
       requests: data.requests.filter(item => involves(item, id)).map(describe),
-      knocks: [...knocks.values()].filter(item => involves(item, id)).map(item =>
-        ({ ...describe(item), callerColor: presence.get(item.from)?.color })),
+      knocks: [...knocks.values()].filter(item => involves(item, id)).map(item => {
+        const color = presence.get(item.from)?.color;
+        return { ...describe(item), callerColor: color === 'niuniu' && !presence.get(id)?.niuniu ? 'klee' : color };
+      }),
       room: seat(id),
     };
   }

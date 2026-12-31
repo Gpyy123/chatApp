@@ -137,17 +137,41 @@ def melody(action):
     return s.finish()
 
 
+def niuniu(action):
+    with Image.open(OUT / 'source' / 'niuniu.png') as original:
+        picture = original.convert('RGBA')
+    picture.thumbnail((408, 420), Image.Resampling.LANCZOS)
+    if action == 'blink':
+        picture = picture.resize((picture.width, round(picture.height * .97)), Image.Resampling.LANCZOS)
+    elif action in ('wave', 'pet', 'feed'):
+        picture = picture.rotate({'wave': -8, 'pet': 4, 'feed': -3}[action],
+                                 Image.Resampling.BICUBIC, expand=True)
+
+    frame = Image.new('RGBA', (448, 448))
+    frame.alpha_composite(picture, ((frame.width - picture.width) // 2, 428 - picture.getbbox()[3]))
+    draw = ImageDraw.Draw(frame)
+    if action == 'pet':
+        draw.ellipse((338, 93, 357, 112), fill='#F699A3')
+        draw.ellipse((352, 93, 371, 112), fill='#F699A3')
+        draw.polygon([(338, 103), (371, 103), (354, 124)], fill='#F699A3')
+    elif action in ('wave', 'feed'):
+        x, y = (350, 90) if action == 'wave' else (350, 252)
+        draw.polygon([(x, y - 15), (x + 4, y - 4), (x + 15, y), (x + 4, y + 4),
+                      (x, y + 15), (x - 4, y + 4), (x - 15, y), (x - 4, y - 4)], fill='#F5CB72')
+    return frame
+
+
 if __name__ == '__main__':
     parser = ArgumentParser(description='Regenerate desktop pet sprites.')
-    parser.add_argument('--pet', choices=('klee', 'melody'), help='Only rebuild this pet.')
+    parser.add_argument('--pet', choices=('klee', 'melody', 'niuniu'), help='Only rebuild this pet.')
     args = parser.parse_args()
     OUT.mkdir(exist_ok=True)
-    for name, draw in [('klee', klee), ('melody', melody)]:
+    for name, draw in [('klee', klee), ('melody', melody), ('niuniu', niuniu)]:
         if args.pet is None or name == args.pet:
             for action in ('idle', 'blink', 'wave', 'pet', 'feed'):
                 draw(action).save(OUT / f'{name}-{action}.png')
 
-    if args.pet != 'melody':
+    if args.pet in (None, 'klee'):
         icon = Image.new('RGBA', (160, 160))
         ImageDraw.Draw(icon).rounded_rectangle((0, 0, 159, 159), radius=37, fill='#fbe5dc')
         icon.alpha_composite(klee('idle').resize((145, 145), Image.Resampling.LANCZOS), (8, 6))

@@ -110,8 +110,15 @@ namespace Pawroom
             Element<System.Windows.Controls.Image>("BrandCat").Source = Art.Sprite("klee");
             Element<TextBox>("ServerAddress").Text = preferences.Address;
             Element<TextBox>("NicknameInput").Text = preferences.Nickname;
-            localPet = new PetWindow(preferences.Color, "我的桌宠", () => GestureAt("pet", false), OpenPanel, TogglePets);
+            localPet = new PetWindow(preferences.Color, "我的桌宠", () => GestureAt("pet", false), OpenPanel, TogglePets,
+                preferences.LocalPetScale);
             placement = new PetPlacement(localPet, OpenChat);
+            placement.ScaleChanged += (pet, scale) =>
+            {
+                if (pet == localPet) preferences.LocalPetScale = scale;
+                else preferences.FriendPetScale = scale;
+                preferences.Save();
+            };
 
             using (var stream = GetType().Assembly.GetManifestResourceStream("pawroom.ico"))
             using (var icon = new Icon(stream))
@@ -141,6 +148,7 @@ namespace Pawroom
             Element<Button>("PetsButton").Click += delegate { TogglePets(); };
             Element<Button>("Klee").Click += async delegate { await SetColor("klee"); };
             Element<Button>("Melody").Click += async delegate { await SetColor("melody"); };
+            Element<Button>("Niuniu").Click += async delegate { await SetColor("niuniu"); };
             Element<Button>("SaveNickname").Click += async delegate { await SaveNickname(); };
             Element<TextBox>("NicknameInput").KeyDown += async delegate(object sender, System.Windows.Input.KeyEventArgs e)
             {
@@ -232,7 +240,7 @@ namespace Pawroom
                 preferences.Color = color;
                 preferences.Save();
                 if (entry == null) localPet.SetColor(color);
-                ShowFeedback("桌宠已换成" + (color == "klee" ? "可莉" : "美乐蒂") + "。");
+                ShowFeedback("桌宠已换成" + Art.Name(color) + "。");
             }
             catch (Exception error)
             {
@@ -453,11 +461,11 @@ namespace Pawroom
         {
             var self = state.members == null ? null : state.members.FirstOrDefault(m => m != null && m.id == entry.self);
             if (self == null) throw new RelayError("session_lost");
-            if (self.color != "klee" && self.color != "melody") throw new RelayError("server_error");
+            if (Art.Name(self.color) == null) throw new RelayError("server_error");
             roomColor = self.color;
             localPet.SetColor(LocalColor());
             var next = state.members.FirstOrDefault(m => m != null && m.id != entry.self);
-            if (next != null && next.color != "klee" && next.color != "melody")
+            if (next != null && Art.Name(next.color) == null)
                 throw new RelayError("server_error");
             bool newCompanion = next != null && (companion == null || companion.id != next.id);
             bool companionLeft = next == null && companion != null;
@@ -473,7 +481,8 @@ namespace Pawroom
             companion = next;
             if (newCompanion)
             {
-                remotePet = new PetWindow(next.color, "好友的桌宠", () => GestureAt("pet", true), OpenPanel, TogglePets);
+                remotePet = new PetWindow(next.color, "好友的桌宠", () => GestureAt("pet", true), OpenPanel, TogglePets,
+                    preferences.FriendPetScale);
                 placement.SetCompanion(remotePet);
                 if (petsVisible)
                 {
@@ -663,6 +672,7 @@ namespace Pawroom
             bool canChangeAppearance = !connecting && !reconnecting && !changingAppearance;
             Element<Button>("Klee").IsEnabled = canChangeAppearance && LocalColor() != "klee";
             Element<Button>("Melody").IsEnabled = canChangeAppearance && LocalColor() != "melody";
+            Element<Button>("Niuniu").IsEnabled = canChangeAppearance && LocalColor() != "niuniu";
             Element<Button>("SaveNickname").IsEnabled = !savingNickname && !connecting && !reconnecting;
             Element<TextBox>("NicknameInput").IsReadOnly = savingNickname || connecting;
             Element<TextBox>("ServerAddress").IsReadOnly = hostInviteAddress != null || inRoom || connecting;

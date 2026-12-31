@@ -81,7 +81,7 @@ namespace Pawroom
         public Task<Entry> Enter(string code, string color, string nickname)
         {
             var path = code == null ? "rooms" : "rooms/" + code + "/join";
-            return Request<Entry>(HttpMethod.Post, path, null, new { color = color, nickname = nickname, chat = true }, CancellationToken.None);
+            return Request<Entry>(HttpMethod.Post, path, null, new { color, nickname, chat = true, niuniu = true }, CancellationToken.None);
         }
 
         public async Task Rename(Entry entry, string nickname)
@@ -170,6 +170,8 @@ namespace Pawroom
         public string Address { get; set; }
         public string Color { get; set; }
         public string Nickname { get; set; }
+        public int LocalPetScale { get; set; }
+        public int FriendPetScale { get; set; }
         public string FriendAddress { get; set; }
         public Dictionary<string, string> FriendKeys { get; set; }
         [ScriptIgnore]
@@ -190,6 +192,7 @@ namespace Pawroom
         {
             Address = "http://127.0.0.1:8765";
             Color = "klee";
+            LocalPetScale = FriendPetScale = PetWindow.DefaultScale;
             Nickname = "玩家";
             FriendKeys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             SaveToDisk = true;
@@ -206,7 +209,9 @@ namespace Pawroom
                     {
                         Relay.ReadAddress(preferences.Address ?? "");
                         if (preferences.Color == "peach") preferences.Color = "melody";
-                        else if (preferences.Color != "melody") preferences.Color = "klee";
+                        else if (Art.Name(preferences.Color) == null) preferences.Color = "klee";
+                        preferences.LocalPetScale = PetWindow.NormalizeScale(preferences.LocalPetScale);
+                        preferences.FriendPetScale = PetWindow.NormalizeScale(preferences.FriendPetScale);
                         if (!ValidNickname(preferences.Nickname)) preferences.Nickname = "玩家";
                         if (preferences.FriendKeys == null) preferences.FriendKeys = new Dictionary<string, string>();
                         return preferences;
@@ -234,7 +239,7 @@ namespace Pawroom
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath));
                 string address = UseTemporaryAddress ? Load().Address : Address;
-                var profile = new { Address = address, Color, Nickname, FriendAddress, FriendKeys };
+                var profile = new { Address = address, Color, Nickname, FriendAddress, FriendKeys, LocalPetScale, FriendPetScale };
                 File.WriteAllText(FilePath, new JavaScriptSerializer().Serialize(profile));
             }
             catch (IOException) { }

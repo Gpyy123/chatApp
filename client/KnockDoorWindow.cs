@@ -48,8 +48,8 @@ namespace Pawroom
             label.Text = (String.IsNullOrWhiteSpace(knock.peer.nickname) ? "好友" : knock.peer.nickname) + " 来敲门了";
             label.ToolTip = label.Text;
             var image = Element<Image>("PeekingPet");
-            image.Source = knock.callerColor == "klee" || knock.callerColor == "melody" ? Art.Sprite(knock.callerColor) : null;
-            Canvas.SetTop(image, knock.callerColor == "klee" ? -10 : 3);
+            image.Source = Art.Name(knock.callerColor) != null ? Art.Sprite(knock.callerColor) : null;
+            Canvas.SetTop(image, knock.callerColor == "klee" ? -10 : knock.callerColor == "niuniu" ? 13 : 3);
             Element<Button>("OpenDoor").IsEnabled = !busy && canOpen;
             Element<Button>("DeclineDoor").IsEnabled = !busy;
             Element<TextBlock>("OpenLabel").Text = busy ? "稍等一下…" : "开门";

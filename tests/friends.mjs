@@ -93,6 +93,14 @@ test('friends persist, and only an accepted knock creates a private room', async
       { id: randomBytes(16).toString('hex'), target: guest.self, text: '你好' });
     await call(`/rooms/${host.code}/leave`, host.token, {});
     assert.equal((await status(a)).room, null);
+
+    const dog = await call('/rooms', null, { ...profile, color: 'niuniu', niuniu: true }, 201);
+    assert.equal(dog.members[0].color, 'niuniu');
+    const legacy = await call(`/rooms/${dog.code}/join`, null, profile);
+    assert.equal(legacy.members.find(member => member.id === dog.self).color, 'melody');
+    await call(`/rooms/${dog.code}/leave`, legacy.token, {});
+    const updated = await call(`/rooms/${dog.code}/join`, null, { ...profile, niuniu: true });
+    assert.equal(updated.members.find(member => member.id === dog.self).color, 'niuniu');
   } finally {
     if (server) await stop();
     await unlink(store).catch(error => { if (error.code !== 'ENOENT') throw error; });

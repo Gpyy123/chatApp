@@ -145,6 +145,12 @@ namespace Pawroom
                 ((Image)((Grid)guestPet.Content).Children[0]).Source == Art.Sprite("klee") &&
                 Find<Button>(guest, "Melody").IsEnabled,
                 "A player changes appearance in the room and the other client sees it");
+            Click(guest, "Niuniu");
+            await Until(() => Find<Image>(guest, "PreviewSelf").Source == Art.Sprite("niuniu") &&
+                Find<Image>(host, "PreviewFriend").Source == Art.Sprite("niuniu") &&
+                ((Image)((Grid)guestPet.Content).Children[0]).Source == Art.Sprite("niuniu") &&
+                Find<Button>(guest, "Melody").IsEnabled,
+                "Both clients see Niuniu when a player switches to her in the room");
             Click(guest, "Melody");
             await Until(() => Find<Image>(guest, "PreviewSelf").Source == Art.Sprite("melody") &&
                 Find<Image>(host, "PreviewFriend").Source == Art.Sprite("melody"),
@@ -210,7 +216,7 @@ namespace Pawroom
             var host = new PanelWindow(new Preferences { Address = localAddress, Nickname = "小橘", SaveToDisk = false },
                 new ChatHistory(hostHistory), friendHostAddress: Relay.ReadAddress(publicAddress));
             var guest = new PanelWindow(new Preferences { Address = "http://127.0.0.1:1", Nickname = "小莓",
-                Color = "klee", SaveToDisk = false }, new ChatHistory(guestHistory));
+                Color = "niuniu", SaveToDisk = false }, new ChatHistory(guestHistory));
             host.Show();
             guest.Show();
             await Until(() => host.GetFriendCard() != null && Application.Current.Windows.OfType<FriendsWindow>().Any(),
@@ -230,7 +236,7 @@ namespace Pawroom
                 IsButtonReady(window, "OpenDoor")), "The desktop door appears even when the recipient's panels are closed");
             var door = Application.Current.Windows.OfType<KnockDoorWindow>().Single();
             if (host.IsVisible || hostFriends.IsVisible || door.IsActive ||
-                Named<Image>(door, "PeekingPet").Source != Art.Sprite("klee") ||
+                Named<Image>(door, "PeekingPet").Source != Art.Sprite("niuniu") ||
                 !Named<TextBlock>(door, "VisitorLabel").Text.Contains("小莓"))
                 throw new Exception("The door should show the caller's chosen pet and name without activating the window.");
             Capture(door, doorPreview);
@@ -380,6 +386,23 @@ namespace Pawroom
                 WindowFromPoint(new NativePoint(click)) != ((HwndSource)PresentationSource.FromVisual(button)).Handle)
                 throw new Exception("The shared chat button should be centered below both pets and receive clicks.");
 
+            var friendBefore = friend.DesktopBounds;
+            var localBefore = local.DesktopBounds;
+            ClickSize(local, "放大");
+            ClickSize(friend, "缩小");
+            await Until(() => local.DesktopBounds.Width > localBefore.Width &&
+                friend.DesktopBounds.Width < friendBefore.Width, "Each pet can be resized separately from its right-click menu");
+            if (local.DesktopBounds.Bottom != friend.DesktopBounds.Bottom)
+                throw new Exception("Different-sized pets should keep their feet aligned when paired.");
+            ClickSize(friend, "恢复默认大小");
+            await Until(() => friend.DesktopBounds.Width == friendBefore.Width, "Reset restores the selected pet's default size");
+            var resizedPair = Drawing.Rectangle.Union(local.DesktopBounds, friend.DesktopBounds);
+            await Until(() => {
+                var center = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
+                return Math.Abs(center.X - (resizedPair.Left + resizedPair.Width / 2.0)) <= 3 &&
+                    center.Y > resizedPair.Bottom;
+            }, "The chat cloud stays centered below the resized pair");
+
             original = local.DesktopBounds.Location;
             placement.Separate(friend);
             if (friend.DesktopBounds.IntersectsWith(local.DesktopBounds)) throw new Exception("Splitting should move the selected pet clear.");
@@ -388,6 +411,15 @@ namespace Pawroom
             friend.Close();
             local.Close();
             Console.WriteLine("Pets move independently, snap together, drag as a pair, and can be split again");
+        }
+
+        private static void ClickSize(PetWindow pet, string title)
+        {
+            var menu = ((Grid)pet.Content).ContextMenu.Items.OfType<MenuItem>()
+                .Single(item => item.Header.ToString().StartsWith("大小"));
+            var action = menu.Items.OfType<MenuItem>().Single(item => item.Header.ToString() == title);
+            if (!action.IsEnabled) throw new Exception("Resize action is disabled: " + title);
+            action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         }
 
         private static bool OnlySenderSays(string color, string text)
